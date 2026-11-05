@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { firstAvailable, AI_ORDER, LISTING_ORDER, Unavailable, Pending } from './fallback.mjs';
+const partial={score:null,semantic:[{}],questions:[{}]};
+const complete={score:64,semantic:[{},{}],questions:[{},{}]};
+let reserved=[];
+const reserve=async name=>{reserved.push(name);return true};
+const result=await firstAvailable(AI_ORDER,{gemini:async()=>partial,openrouter:async()=>complete,cloudflare:async()=>{throw Error('unnecessary request')}},{},reserve);
+assert.equal(result.provider,'openrouter');
+assert.deepEqual(reserved,['gemini','openrouter']);
+reserved=[];
+const retained=await firstAvailable(AI_ORDER,{gemini:async()=>partial,openrouter:async()=>{throw new Unavailable()}},{},reserve);
+assert.equal(retained.provider,'gemini');
+const listing=await firstAvailable(LISTING_ORDER,{serpapi:async()=>({title:'Listing'}),brightdata:async()=>{throw Error('unnecessary request')}},{},async()=>true);
+assert.equal(listing.provider,'serpapi');
+await assert.rejects(()=>firstAvailable(LISTING_ORDER,{serpapi:async()=>{throw new Pending('wait')},brightdata:async()=>({title:'Listing'})},{},async()=>true),Pending);
+console.log('Quality-aware AI fallback and listing safety passed.');
