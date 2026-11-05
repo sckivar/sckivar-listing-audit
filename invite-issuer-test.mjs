@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {issueLeadInvite} from './invite-issuer.mjs';
+import {validateLeadInvite} from './lead-access.mjs';
+const secret='a'.repeat(32), now=Date.now(), baseUrl='https://sckivar.com/listing-readiness';
+const request=(email,method='POST')=>new Request('https://audit.example/invites',{method,headers:{'content-type':'application/json'},...(method==='POST'?{body:JSON.stringify({email})}:{})});
+let result=await issueLeadInvite(request('Lead@Example.com'),{authorize:async()=>false,secret,baseUrl,now}); assert.equal(result.status,401);
+result=await issueLeadInvite(request('not-an-email'),{authorize:async()=>true,secret,baseUrl,now}); assert.equal(result.status,400);
+result=await issueLeadInvite(request('Lead@Example.com'),{authorize:async()=>true,secret,baseUrl,now}); assert.equal(result.status,200); assert.equal(result.headers.get('cache-control'),'no-store');
+const {url}=await result.json(), parsed=new URL(url); assert.equal(parsed.origin,'https://sckivar.com');
+const invite=parsed.searchParams.get('invite'); assert(await validateLeadInvite(invite,'lead@example.com',secret,now)); assert(!await validateLeadInvite(invite,'other@example.com',secret,now)); assert(!await validateLeadInvite(invite,'lead@example.com',secret,now+31*24*60*60*1000));
+console.log('Private invitation issuance and email binding passed.');

@@ -14,11 +14,38 @@ import {apolloAdapter} from './apollo-adapter.mjs';
 import {validateLeadInvite} from './lead-access.mjs';
 import {outboundAuditList} from './audit-outbound-list.mjs';
 import {deliverAuditAlert} from './audit-alert-delivery.mjs';
+import {issueLeadInvite} from './invite-issuer.mjs';
+import {verifyAccessAssertion} from './access-verifier.mjs';
 
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+    if (url.pathname === '/team' || url.pathname === '/team/invite.js') {
+      const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {
+        issuer: env.ACCESS_ISSUER, audience: env.ACCESS_AUDIENCE
+      });
+      if (!authorized) return new Response('Team access required.', {status:401, headers:{'cache-control':'no-store'}});
+      if (!env.ASSETS) return new Response('Unavailable.', {status:503});
+      const assetUrl = new URL(request.url);
+      if (url.pathname === '/team') assetUrl.pathname = '/team-invite.html';
+      if (url.pathname === '/team/invite.js') assetUrl.pathname = '/team-invite.js';
+      const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
+      const safeHeaders = new Headers(asset.headers);
+      safeHeaders.set('cache-control','no-store');
+      safeHeaders.set('x-robots-tag','noindex, nofollow, noarchive');
+      safeHeaders.set('x-content-type-options','nosniff');
+      return new Response(asset.body,{status:asset.status,headers:safeHeaders});
+    }
+    if (url.pathname === '/team/invite') {
+      return issueLeadInvite(request, {
+        secret: env.INVITE_SECRET,
+        baseUrl: 'https://audit.sckivar.com/listing-readiness',
+        authorize: req => verifyAccessAssertion(req.headers.get('Cf-Access-Jwt-Assertion'), {
+          issuer: env.ACCESS_ISSUER, audience: env.ACCESS_AUDIENCE
+        })
+      });
+    }
     if(url.pathname==='/api/detailed-audit') {
       if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
       const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
