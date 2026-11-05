@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {auditEmailAdapter} from './audit-email-adapter.mjs';
+const input={eventId:'a0a00000-0000-4000-8000-000000000001',firstName:'Sam',email:'sam@example.test',asin:'B000000001',contactId:'0123456789abcdef01234567'};
+let sent;
+const send=auditEmailAdapter({apiKey:'test',from:'alerts@example.test',fetcher:async(url,init)=>{sent={url,init,body:JSON.parse(init.body)};return Response.json({id:'test-id'})}});
+assert.equal(await send(input),'test-id');
+assert.deepEqual(sent.body.to,['partnership@sckivar.com']);
+assert.equal(sent.init.headers['Idempotency-Key'],'audit/'+input.eventId);
+assert.match(sent.body.text,/sam@example\.test/);
+await assert.rejects(send({...input,firstName:'Sam\nBcc: other@example.test'}));
+await assert.rejects(send({...input,contactId:'../invalid'}));
+console.log('Audit alert is limited to the partnership inbox and includes stable retry identity.');
