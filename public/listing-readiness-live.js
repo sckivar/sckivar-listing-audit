@@ -10,7 +10,7 @@
   const first=document.getElementById('first-name'),email=document.getElementById('lead-email');
   if(!first.value.trim()||!email.validity.valid){msg.textContent='Please enter your first name and a valid email address.';(!first.value.trim()?first:email).focus();return}
   if(location.protocol==='file:'){msg.textContent='Live listing retrieval is unavailable in this local preview.';return}
-  button.disabled=true;loading.classList.remove('hidden');msg.textContent='';
+  button.disabled=true;loading.classList.remove('hidden');loading.querySelector('.muted').textContent='Retrieving your listing…';msg.textContent='';const started=Date.now();
   try{
    let result;
    for(let attempt=0;attempt<24;attempt++){
@@ -33,7 +33,7 @@
    const questions=ai&&Array.isArray(ai.questions)?ai.questions.map(f=>({name:f.question,priority:f.priority==='must'?'Must answer':'Should answer',evidence:f.evidence,next:f.issue})):assessment.report.questions;
    issueGroup('01 · COSMO-inspired semantic mapping','How the listing connects with buyer intent.',semantic,ai?ai.semanticTotal:assessment.report.semanticTotal,'semantic');issueGroup('02 · Alexa AI shopping questions','What a shopper may want to know.',questions,ai?ai.questionsTotal:assessment.report.questionsTotal,'buyer-question');
    const opportunities=Object.values(assessment.visual).filter(Boolean);{const box=add(section,'div','','panel');add(box,'p','03 · Creative opportunities','tag');add(box,'h2','Make every image work harder.');opportunities.forEach(x=>add(box,'p',x));for(const evidence of [assessment.aPlusEvidence,assessment.videoEvidence])if(evidence){const p=add(box,'p',evidence.text,'muted');const a=add(p,'a',' Source');a.href=evidence.url;}}
-   const cta=add(section,'div','','panel');add(cta,'h2','Sckivar PDP System');add(cta,'h3','Could your listing be costing you sales?');add(cta,'p','Uncover questions and content gaps that could stop shoppers from choosing your product. Get a plan built around your listing.');const link=add(cta,'a','Get a free detailed audit','btn');link.href='https://www.sckivar.com/form';add(section,'small','This preliminary assessment covers only the available listing fields. It is not an Amazon score.');sample.after(section);section.scrollIntoView({behavior:'smooth'});
-  }catch(e){msg.textContent=e.message||'The report could not be loaded.'}finally{loading.classList.add('hidden');button.disabled=false}
+   const cta=add(section,'div','','panel');add(cta,'h2','Sckivar PDP System');add(cta,'h3','Could your listing be costing you sales?');add(cta,'p','Uncover questions and content gaps that could stop shoppers from choosing your product. Get a plan built around your listing.');const link=add(cta,'a','Get a free detailed audit','btn');link.href='https://www.sckivar.com/form';add(section,'small','This preliminary assessment covers only the available listing fields. It is not an Amazon score.');await SckivarMotion.wait(started);loading.classList.add('hidden');sample.after(section);SckivarMotion.reveal(section,Number.isInteger(score)?score:null);
+  }catch(e){await SckivarMotion.wait(started);msg.textContent=e.message||'The report could not be loaded.'}finally{loading.classList.add('hidden');button.disabled=false}
  },true)
 })();
