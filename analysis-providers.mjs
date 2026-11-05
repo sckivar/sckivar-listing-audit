@@ -32,11 +32,18 @@ const chat=(url,key,model,fetcher)=>async listing=>{const c=requestBody(listing)
 export const openRouter=(key,fetcher=fetch)=>chat('https://openrouter.ai/api/v1/chat/completions',key,'openrouter/free',fetcher);
 export const cloudflareAI=(account,key,fetcher=fetch)=>{if(!/^[a-f0-9]{32}$/i.test(account))throw new Unavailable();return chat(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`,key,'@cf/meta/llama-3.3-70b-instruct-fp8-fast',fetcher)};
 // A native Workers AI binding avoids storing a separate Cloudflare API token.
-export const cloudflareBinding=binding=>async listing=>{
+export const cloudflareBinding=(binding,timeoutMs=15000)=>async listing=>{
  const c=requestBody(listing);
+ let timer;
  try{
-  const data=await binding.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast',{messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},max_tokens:4096,temperature:0.2});
+  // Workers AI's binding does not accept an AbortSignal. Stop waiting after
+  // the deadline, while keeping the already reserved usage in the ledger:
+  // the provider may still complete the underlying inference.
+  const data=await Promise.race([
+   binding.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast',{messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},max_tokens:4096,temperature:0.2}),
+   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('AI timeout')),timeoutMs)})
+  ]);
   const raw=data?.response;
   return check(typeof raw==='string'?JSON.parse(raw):raw,c);
- }catch{throw new Unavailable()}
+ }catch{throw new Unavailable()}finally{clearTimeout(timer)}
 };
