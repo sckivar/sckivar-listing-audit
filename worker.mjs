@@ -4,7 +4,7 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {retrieveListing} from './retrieve.mjs';
 import {serpApi, brightData, brightDataResult, rainforest} from './listing-providers.mjs';
-import {gemini, openRouter, cloudflareAI} from './analysis-providers.mjs';
+import {gemini, openRouter, cloudflareAI, cloudflareBinding} from './analysis-providers.mjs';
 import {firstAvailable, AI_ORDER, Pending} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 
@@ -47,7 +47,7 @@ export default {
       try {
       const cachedAfterLock=await store.cached(asin);
       if (cachedAfterLock?.analysis) return Response.json({data:cachedAfterLock},{headers});
-      const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+      const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
       const period=new Date().toISOString().slice(0,7);
       const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
       const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
