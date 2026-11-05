@@ -1,8 +1,8 @@
 // Ordered failover; a pending collection must never be retried blindly.
 export class Pending extends Error {
   constructor(message, snapshotId = null) { super(message); this.snapshotId = snapshotId; }
-}
-export class Unavailable extends Error {}
+}export class Unavailable extends Error {}
+export class FailedSnapshot extends Unavailable {}
 export async function firstAvailable(order, adapters, input, reserve) {  let bestPartial = null;
   for (const name of order) {
     const adapter=adapters[name];
