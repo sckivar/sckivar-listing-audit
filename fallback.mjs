@@ -1,5 +1,4 @@
-// Shared ordered failover for injected source and AI adapters. A pending job
-// must never be retried or bypassed: it may already have consumed a credit.
+// Ordered failover; a pending collection must never be retried blindly.
 export class Pending extends Error {
   constructor(message, snapshotId = null) { super(message); this.snapshotId = snapshotId; }
 }
@@ -14,6 +13,7 @@ export async function firstAvailable(order, adapters, input, reserve) {
       if (value != null) return {provider:name,value};
     } catch (error) {
       if (error instanceof Pending) throw error;
+      if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE)$/.test(error.message) ? error.message : 'INVALID_OR_UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
   }
