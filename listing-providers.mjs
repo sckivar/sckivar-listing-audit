@@ -6,7 +6,9 @@ const validate = (item, asin) => {
   if (!item || typeof item.title !== 'string' || !item.title.trim()) throw new Unavailable();
   if (item.asin && String(item.asin).toUpperCase() !== asin) throw new Unavailable();
 };
-const normalized = (asin, item) => ({asin, marketplace:'US', postalCode:'10001', textComplete:false, ...item});
+// A requested delivery ZIP is not proof the provider applied it. Keep the
+// verified source location unknown unless a response independently confirms it.
+const normalized = (asin, item) => ({asin, marketplace:'US', requestedPostalCode:'10001', postalCode:null, textComplete:false, ...item});
 const getResponse = async (fetcher, ...args) => { try { return await fetcher(...args); } catch { throw new Unavailable(); } };
 const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
 export function serpApi(key, fetcher=fetch) {
@@ -21,6 +23,18 @@ export function serpApi(key, fetcher=fetch) {
     return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:null,brandStory:null,videoCount:null});
   };
 }
+// Rainforest documents main_image separately from its other images. Only
+// count when the returned array and count agree and every image has an ID.
+const rainforestImageCount = item => {
+ const images=item.images, count=item.images_count, main=item.main_image?.link;
+ if (!Array.isArray(images) || !Number.isInteger(count) || count<0 || images.length!==count || typeof main!=='string') return null;
+ const imageId = link => {
+  if (typeof link!=='string') return null;
+  try { const u=new URL(link); const part=u.pathname.match(/\/images\/I\/([^/]+)/)?.[1]; return part ? decodeURIComponent(part).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'') : null; } catch { return null; }
+ };
+ const ids=[main,...images.map(image=>image?.link)].map(imageId);
+ return ids.some(id=>!id) ? null : new Set(ids).size;
+};
 export function rainforest(key, fetcher=fetch) {
   return async ({asin}) => {
     const url=new URL('https://api.rainforestapi.com/request');
@@ -28,7 +42,7 @@ export function rainforest(key, fetcher=fetch) {
     const res=await getResponse(fetcher,url); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
     if(!data?.request_info?.success) throw new Unavailable(); validate(item,asin);
     const plus=item.a_plus_content||{};
-    return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:typeof plus.has_brand_story==='boolean'?plus.has_brand_story:null,videoCount:null});
+    return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:rainforestImageCount(item),aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:typeof plus.has_brand_story==='boolean'?plus.has_brand_story:null,videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly
