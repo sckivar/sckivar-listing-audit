@@ -48,7 +48,7 @@ let pending;try{await brightData('fake',async()=>Response.json({snapshot_id:'s_t
 const brightMapped=await brightData('fake',async()=>Response.json([{asin:'B000000001',title:'Listing',images_count:4,video_count:0,plus_content:true}]))({asin:'B000000001'});assert.equal(brightMapped.imageCount,4);assert.equal(brightMapped.videoCount,0);assert.equal(brightMapped.aPlus,null,'Ambiguous plus_content must not be asserted as A+');
 pending=null;try{await brightData('fake',async()=>Response.json({snapshot_id:'s_test'}))({asin:'B000000001'})}catch(e){pending=e}assert.ok(pending instanceof Pending);assert.equal(pending.snapshotId,'s_test');
 let methods=[];const resumed=brightDataResult('fake',async(url,options)=>{methods.push(options.method||'GET');return String(url).includes('/progress/')?Response.json({status:'ready'}):Response.json([{asin:'B000000001',title:'Saved listing'}])});assert.equal((await resumed({asin:'B000000001',snapshotId:'s_test'})).title,'Saved listing');assert.deepEqual(methods,['GET','GET']);
-const original=output.semantic[0].evidence;output.semantic[0].evidence='a fabricated excerpt that is not in the product';await assert.rejects(()=>gemini('fake',fetch)({title:'Product for comfortable daily breathing'}));output.semantic[0].evidence=original;
+const original=output.semantic[0].evidence;output.semantic[0].evidence='a fabricated excerpt that is not in the product';const isolated=await gemini('fake',fetch)({title:'Product for comfortable daily breathing'});assert.ok(!isolated.semantic.some(x=>x.id==='function'));output.semantic[0].evidence=original;
 // Return up to five *verified* opportunities while keeping the actual total
 // for the detailed-review prompt. Unknown checks must not pad the report.
 const many=structuredClone(output);
