@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { firstAvailable, AI_ORDER, LISTING_ORDER, Unavailable, Pending } from './fallback.mjs';
-const partial={score:null,semantic:[{}],questions:[{}]};
-const complete={score:64,semantic:[{},{}],questions:[{},{}]};
+import { firstAvailable, AI_ORDER, LISTING_ORDER, Unavailable, Pending } from './fallback.mjs';const partial={score:70,semantic:[{}],questions:[{}]};const complete={score:64,semantic:Array(5).fill({}),questions:Array(5).fill({})};
 let reserved=[];
 const reserve=async name=>{reserved.push(name);return true};
 const result=await firstAvailable(AI_ORDER,{gemini:async()=>partial,openrouter:async()=>complete,cloudflare:async()=>{throw Error('unnecessary request')}},{},reserve);
