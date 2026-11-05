@@ -1,6 +1,7 @@
 (()=>{
  const button=document.getElementById('run'),asin=document.getElementById('asin'),loading=document.getElementById('loading'),msg=document.getElementById('message'),sample=document.getElementById('report');
  const add=(parent,tag,text,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=text;parent.appendChild(e);return e};
+ const bindReport=(section,id,email)=>{section.dataset.auditAsin=id;section.dataset.auditEmail=email.trim().toLowerCase()};
  button.addEventListener('click',async event=>{
   const id=asin.value.trim().toUpperCase();
   event.stopImmediatePropagation(); event.preventDefault();sample.hidden=true;
@@ -8,12 +9,13 @@
   if(!/^[A-Z0-9]{10}$/.test(id)){msg.textContent='Enter a valid 10-character ASIN.';return}
   const first=document.getElementById('first-name'),email=document.getElementById('lead-email');
   if(!first.value.trim()||!email.validity.valid){msg.textContent='Please enter your first name and a valid email address.';(!first.value.trim()?first:email).focus();return}
+  const requestEmail=email.value.trim();
   if(location.protocol==='file:'){msg.textContent='Live listing retrieval is unavailable in this local preview.';return}
   button.disabled=true;loading.classList.remove('hidden');loading.querySelector('.muted').textContent='Retrieving your listing…';msg.textContent='';const started=Date.now();
   try{
    let result;
    for(let attempt=0;attempt<24;attempt++){
-    const response=await fetch('/api/listing-readiness?asin='+encodeURIComponent(id),{cache:'no-store',headers:{'x-audit-email':email.value.trim(),'x-audit-invite':new URL(location.href).searchParams.get('invite')||''}});
+    const response=await fetch('/api/listing-readiness?asin='+encodeURIComponent(id),{cache:'no-store',headers:{'x-audit-email':requestEmail,'x-audit-invite':new URL(location.href).searchParams.get('invite')||''}});
     result=await response.json();
     if(response.status!==202){if(!response.ok)throw new Error(result.error||'Listing data is unavailable.');break}
     loading.querySelector('.muted').textContent='Your listing is still being retrieved. We will continue with the same request.';
@@ -21,8 +23,8 @@
     await new Promise(resolve=>setTimeout(resolve,5000));
    }
    if(!result)throw new Error('Your listing is still being prepared. Please try again shortly.');
-   if(id==='B0F2PGZ7ZN'){const input=result.data||{};const assessment=SckivarAssessment.assess(input);document.getElementById('sample-creative-fallback').hidden=!(input.imageCount==null && input.brandStory==null && input.aPlus==null && assessment.aPlusType==='unknown');await SckivarMotion.wait(started);loading.classList.add('hidden');SckivarMotion.reveal(sample,55);return;}
-   const input=result.data;const assessment=SckivarAssessment.assess(input);const section=document.createElement('section');section.id='live-report';
+   if(id==='B0F2PGZ7ZN'){const input=result.data||{};const assessment=SckivarAssessment.assess(input);document.getElementById('sample-creative-fallback').hidden=!(input.imageCount==null && input.brandStory==null && input.aPlus==null && assessment.aPlusType==='unknown');bindReport(sample,id,requestEmail);await SckivarMotion.wait(started);loading.classList.add('hidden');SckivarMotion.reveal(sample,55);return;}
+   const input=result.data;const assessment=SckivarAssessment.assess(input);const section=document.createElement('section');section.id='live-report';bindReport(section,id,requestEmail);
    const header=add(section,'div','','panel');add(header,'p','US listing · '+id,'tag');add(header,'h2',input.title||'Your listing');add(header,'p','Your report uses the listing information available for this US marketplace request.');
    if(assessment.policy.showTitleWarning){const box=add(section,'div','','panel');add(box,'p','Listing Format · US','tag');const warning=add(box,'div','','warning-line');add(warning,'h2','Review the Title');add(warning,'span','Action Needed','warning-chip urgent');add(box,'p',`The title has ${assessment.policy.titleLength} characters. Amazon's US guidance limits titles in non-media categories to 75 characters, including spaces.`);const link=add(box,'a','Amazon Title Guidance','source-link');link.href='https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470';}
    const score=input.analysis&&input.analysis.score;

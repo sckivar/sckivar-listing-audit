@@ -10,6 +10,8 @@ export function installDetailedAuditButton({document, fetcher=fetch, makeId=()=>
   const email=document.getElementById('lead-email')?.value.trim();
   const asin=document.getElementById('asin')?.value.trim().toUpperCase();
   if(!firstName||!email||!document.getElementById('lead-email').validity.valid||!/^[A-Z0-9]{10}$/.test(asin)){onError('Please check your name, email and ASIN.');return;}
+  const report=button.closest('[data-audit-asin][data-audit-email]');
+  if(!report || report.hidden || report.dataset.auditAsin!==asin || report.dataset.auditEmail!==email.toLowerCase()) {onError('Please check your listing score again before requesting your detailed audit.');return;}
   const invite=getInvite();
   if(!invite){onError('Please use the link from your Sckivar email.');return;}
   const identity=JSON.stringify([firstName,email.toLowerCase(),asin,invite]);
