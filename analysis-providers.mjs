@@ -9,6 +9,11 @@ const check=(out,content)=>{
  const corpus=[content.title,...content.bullets,content.description].join(' ').replace(/\s+/g,' ').toLowerCase();
  for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
+  // A captured excerpt cannot establish what the complete page omits. Drop
+  // broad omission claims rather than manufacture a finding from partial data.
+  if(!content.textComplete && ['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && /(?:\b(?:listing|product page|page)\b.{0,50}\b(?:does not|doesn't|doesn’t|fails to|lacks?|omits?|only (?:shows|says|highlights|mentions|covers))\b|\b(?:missing|absent|not (?:mentioned|included|addressed|specified|shown|covered))\b.{0,40}\b(?:listing|product page|page)\b)/i.test(entry.issue)) {
+   entry.status='insufficient';
+  }
   if(['opportunity','partial','evident'].includes(entry.status)){
    if(typeof entry.evidence!=='string'||entry.evidence.trim().length<12||!corpus.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))throw new Unavailable();
    if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue)))throw new Unavailable();
@@ -27,7 +32,7 @@ const check=(out,content)=>{
  return {semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length,score};
 };
 const call=async(fetcher,url,options,timeoutMs=15000)=>{try{const r=await fetcher(url,{...options,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw new Error();return await r.json()}catch{throw new Unavailable()}};
-export function gemini(key,fetcher=fetch,timeoutMs=15000){return async listing=>{const c=requestBody(listing);const data=await call(fetcher,'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:JSON.stringify(c)}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})},timeoutMs);try{return check(JSON.parse(data.candidates[0].content.parts.map(x=>x.text||'').join('')),c)}catch{throw new Unavailable()}}}
+export function gemini(key,fetcher=fetch,timeoutMs=15000){return async listing=>{const c=requestBody(listing);const data=await call(fetcher,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:JSON.stringify(c)}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})},timeoutMs);try{return check(JSON.parse(data.candidates[0].content.parts.map(x=>x.text||'').join('')),c)}catch{throw new Unavailable()}}}
 const chat=(url,key,model,fetcher)=>async listing=>{const c=requestBody(listing);const data=await call(fetcher,url,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},temperature:0.2})});try{return check(JSON.parse(data.choices[0].message.content),c)}catch{throw new Unavailable()}};
 export const openRouter=(key,fetcher=fetch)=>chat('https://openrouter.ai/api/v1/chat/completions',key,'openrouter/free',fetcher);
 export const cloudflareAI=(account,key,fetcher=fetch)=>{if(!/^[a-f0-9]{32}$/i.test(account))throw new Unavailable();return chat(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`,key,'@cf/meta/llama-3.3-70b-instruct-fp8-fast',fetcher)};

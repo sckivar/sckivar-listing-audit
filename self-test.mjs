@@ -6,6 +6,7 @@ import worker from './worker.mjs';
 import {Pending} from './fallback.mjs';
 import {brightData,brightDataResult} from './listing-providers.mjs';
 import {gemini} from './analysis-providers.mjs';
+import {createLeadInvite} from './lead-access.mjs';
 
 const db=new DatabaseSync(':memory:');
 db.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
@@ -37,8 +38,9 @@ globalThis.fetch=async url=>{
  if(String(url).startsWith('https://generativelanguage.googleapis.com/'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]});
  throw Error('Unexpected request: external network is disabled in tests');
 };
-const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:d1,AUDIT_IP_SECRET:'x'.repeat(32),AUDIT_MONTHLY_CAP:'100',SERPAPI_KEY:'fake',SERPAPI_MONTHLY_CAP:'2',GEMINI_KEY:'fake',GEMINI_MONTHLY_CAP:'2'};
-const request=asin=>new Request(`https://example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'203.0.113.42'}});
+const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:d1,AUDIT_IP_SECRET:'x'.repeat(32),AUDIT_MONTHLY_CAP:'100',SERPAPI_KEY:'fake',SERPAPI_MONTHLY_CAP:'2',GEMINI_KEY:'fake',GEMINI_MONTHLY_CAP:'2',INVITE_SECRET:'test-secret'};
+const invite=await createLeadInvite('test@example.test','test-secret',Date.now()+60000);
+const request=asin=>new Request(`https://example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'203.0.113.42','x-audit-invite':invite,'x-audit-email':'test@example.test'}});
 let response=await worker.fetch(request('B000000001'),env);assert.equal(response.status,200);let data=await response.json();assert.equal(data.data.analysis.semantic.length,2);assert.equal(data.data.analysis.questions.length,2);assert.ok(data.data.analysis.score<100);
 response=await worker.fetch(request('B000000001'),env);assert.equal(response.status,200);assert.equal(calls,2,'Repeat must use cached report');
 response=await worker.fetch(request('B000000002'),env);assert.equal(response.status,429);assert.equal(calls,2,'Second ASIN must not call providers');
@@ -56,6 +58,12 @@ const manyResult=await gemini('fake',async()=>Response.json({candidates:[{conten
 assert.equal(manyResult.semantic.length,5);assert.equal(manyResult.semanticTotal,6);
 assert.equal(manyResult.questions.length,5);assert.equal(manyResult.questionsTotal,7);
 assert.ok(manyResult.questions.slice(0,5).every(x=>x.priority==='must'));
+const broad=structuredClone(output);
+broad.semantic[0].issue='The listing only highlights comfort without addressing exact dimensions.';
+broad.questions[0].issue='Dimensions are missing from the listing.';
+const broadResult=await gemini('fake',async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(broad)}]}}]}))({title:'Product for comfortable daily breathing',textComplete:false});
+assert.equal(broadResult.semanticTotal,1);
+assert.equal(broadResult.questionsTotal,1);
 const assets={fetch:async()=>new Response('<html>preview</html>',{headers:{'content-type':'text/html'}})};
 const page=await worker.fetch(new Request('https://example.test/'),{ASSETS:assets});assert.equal(page.status,200);assert.match(page.headers.get('x-robots-tag'),/noindex/);
 assert.equal((await worker.fetch(new Request('https://example.test/private'),{ASSETS:assets})).status,404);
