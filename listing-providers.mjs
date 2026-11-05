@@ -11,6 +11,18 @@ const validate = (item, asin) => {
 const normalized = (asin, item) => ({asin, marketplace:'US', requestedPostalCode:'10001', postalCode:null, textComplete:false, ...item});
 const getResponse = async (fetcher, ...args) => { try { return await fetcher(...args); } catch { throw new Unavailable(); } };
 const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
+// Only an actual Amazon media URL in an image field counts as positive A+
+// evidence. Do not treat arbitrary listing text or a lookalike domain as proof.
+const hasAmazonEnhancedMedia = value => {
+  if (Array.isArray(value)) return value.some(hasAmazonEnhancedMedia);
+  if (!value || typeof value !== 'object') return false;
+  return Object.entries(value).some(([key, child]) => {
+    if (key === 'image' && typeof child === 'string') {
+      try { const url = new URL(child); return url.protocol === 'https:' && url.hostname === 'm.media-amazon.com' && /^\/images\/S\/aplus-media/i.test(url.pathname); } catch { return false; }
+    }
+    return hasAmazonEnhancedMedia(child);
+  });
+};
 export function serpApi(key, fetcher=fetch) {
   return async ({asin}) => {
     const url=new URL('https://serpapi.com/search.json');
@@ -19,8 +31,13 @@ export function serpApi(key, fetcher=fetch) {
     const data=await parseResponse(res), item=data?.product_results; if(data?.error) throw new Unavailable(); validate(item,asin);
     const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
-    const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*(?:brand|visit the)\s*:\s*/i,'').trim():null;
-    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:null,brandStory:null,videoCount:null});
+    const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*brand\s*:\s*/i,'').replace(/^\s*visit the\s+(.+?)\s+store\s*$/i,'$1').trim():null;
+    // SerpApi places enhanced modules in product_description. A positive
+    // Amazon A+ media URL is evidence of content, but absence of that field
+    // does not establish that A+ or a Brand Story is missing.
+    const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
+    const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
+    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
