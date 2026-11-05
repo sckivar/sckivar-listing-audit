@@ -51,7 +51,7 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
         return name ? decodeURIComponent(name).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'') : null;
       } catch { return null; }
     });
-    const imageCount=ids.length && ids.every(Boolean) ? new Set(ids).size : null;
+    const imageCount=ids.length && ids.every(Boolean) ? new Set(ids).size : null; const imageUrls=ids.length && ids.every(Boolean) ? rawImages.filter((link,i)=>{const u=new URL(link); return ids.indexOf(ids[i])===i && !u.username && !u.password && !u.port && !u.search && !u.hash;}).slice(0,7) : [];
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
     const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*brand\s*:\s*/i,'').replace(/^\s*visit the\s+(.+?)\s+store\s*$/i,'$1').trim():null;
     // SerpApi places enhanced modules in product_description. A positive
@@ -59,7 +59,7 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     // does not establish that A+ or a Brand Story is missing.
     const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageUrls,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
