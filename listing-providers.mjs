@@ -34,7 +34,7 @@ export function rainforest(key, fetcher=fetch) {
 // stop on pending; the caller must persist and resume the job before enabling.
 const brightItem = (data, asin) => {
   const item=Array.isArray(data)?data[0]:data; validate(item,asin);
-  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:typeof item.plus_content==='boolean'?item.plus_content:null,brandStory:null,videoCount:null});
+  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});
 };
 export function brightData(key, fetcher=fetch) {
   return async ({asin}) => {

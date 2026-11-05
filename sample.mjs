@@ -11,10 +11,10 @@ export default {
     "Describes hypoallergenic, latex-free materials and overnight use.",
     "Describes strips and cleansing wipes for training or bedtime."
   ],
-  "image_count": 6,
+  "image_count": null,
   "a_plus_present": true,
   "brand_story_present": true,
   "benchmark": {"provider":"ZonGuru", "overall":59, "semantic":62, "buyer_questions":52},
-  "limitations": ["Paraphrased bullet summaries, not full provider response", "No verified image or A+ quality assessment", "No Amazon internal scores or indexing data"]
+  "limitations": ["Image count omitted because prior source observations differed", "Paraphrased bullet summaries, not full provider response", "No verified image or A+ quality assessment", "No Amazon internal scores or indexing data"]
 }
 ;
