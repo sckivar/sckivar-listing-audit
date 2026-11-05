@@ -29,6 +29,15 @@ const brightMapped=await brightData('fake',async()=>Response.json([{asin:'B00000
 pending=null;try{await brightData('fake',async()=>Response.json({snapshot_id:'s_test'}))({asin:'B000000001'})}catch(e){pending=e}assert.ok(pending instanceof Pending);assert.equal(pending.snapshotId,'s_test');
 let methods=[];const resumed=brightDataResult('fake',async(url,options)=>{methods.push(options.method||'GET');return String(url).includes('/progress/')?Response.json({status:'ready'}):Response.json([{asin:'B000000001',title:'Saved listing'}])});assert.equal((await resumed({asin:'B000000001',snapshotId:'s_test'})).title,'Saved listing');assert.deepEqual(methods,['GET','GET']);
 const original=output.semantic[0].evidence;output.semantic[0].evidence='a fabricated excerpt that is not in the product';await assert.rejects(()=>gemini('fake',fetch)({title:'Product for comfortable daily breathing'}));output.semantic[0].evidence=original;
+// Return up to five *verified* opportunities while keeping the actual total
+// for the detailed-review prompt. Unknown checks must not pad the report.
+const many=structuredClone(output);
+many.semantic.forEach((x,i)=>{x.status=i<6?'opportunity':'insufficient'});
+many.questions.forEach((x,i)=>{x.status=i<7?'partial':'insufficient'});
+const manyResult=await gemini('fake',async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(many)}]}}]}))({title:'Product for comfortable daily breathing'});
+assert.equal(manyResult.semantic.length,5);assert.equal(manyResult.semanticTotal,6);
+assert.equal(manyResult.questions.length,5);assert.equal(manyResult.questionsTotal,7);
+assert.ok(manyResult.questions.slice(0,5).every(x=>x.priority==='must'));
 const assets={fetch:async()=>new Response('<html>preview</html>',{headers:{'content-type':'text/html'}})};
 const page=await worker.fetch(new Request('https://example.test/'),{ASSETS:assets});assert.equal(page.status,200);assert.match(page.headers.get('x-robots-tag'),/noindex/);
 assert.equal((await worker.fetch(new Request('https://example.test/private'),{ASSETS:assets})).status,404);
