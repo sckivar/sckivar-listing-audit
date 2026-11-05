@@ -1,4 +1,4 @@
-import {Unavailable, Pending} from './fallback.mjs';
+import {Unavailable, Pending, FailedSnapshot} from './fallback.mjs';
 
 // These adapters are not wired to public traffic. Callers must reserve a
 // provider credit atomically and enforce the monthly limit before each call.
@@ -110,7 +110,8 @@ export function brightDataResult(key, fetcher=fetch) {
     let progress;
     try { const res=await fetcher(base+'progress/'+encodeURIComponent(snapshotId),{headers,signal:AbortSignal.timeout(15000)}); if(!res.ok) throw Error(); progress=await res.json(); }
     catch { throw new Pending('Snapshot status unavailable',snapshotId); }
-    if(progress.status!=='ready') throw new Pending(progress.status==='failed'?'Snapshot failed; review required':'Snapshot is still processing',snapshotId);
+    if(progress.status==='failed') throw new FailedSnapshot('Snapshot failed');
+    if(progress.status!=='ready') throw new Pending('Snapshot is still processing',snapshotId);
     try { const res=await fetcher(base+'snapshot/'+encodeURIComponent(snapshotId)+'?format=json',{headers,signal:AbortSignal.timeout(15000)}); if(!res.ok)throw Error(); return brightItem(await res.json(),asin); }
     catch { throw new Pending('Snapshot result unavailable',snapshotId); }
   };
