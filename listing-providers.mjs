@@ -15,7 +15,9 @@ export function serpApi(key, fetcher=fetch) {
     const res=await getResponse(fetcher,url); if (!res.ok) throw new Unavailable();
     const data=await res.json(), item=data.product_results; if(data.error) throw new Unavailable(); validate(item,asin);
     const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
-    return normalized(asin,{title:item.title,brand:typeof item.brand==='object'?item.brand?.name:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:null,brandStory:null,videoCount:null});
+    const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
+    const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*(?:brand|visit the)\s*:\s*/i,'').trim():null;
+    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:null,brandStory:null,videoCount:null});
   };
 }
 export function rainforest(key, fetcher=fetch) {
