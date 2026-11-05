@@ -61,7 +61,7 @@ function assess(input){
  const eligible=input.marketplace==='US' && input.category==='non-media';
  const policy={titleLength:[...title].length,status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
  const opportunities=items=>items.filter(x=>x.status==='Opportunity');
- const ranked=items=>opportunities(items).slice(0,3);
+ const ranked=items=>opportunities(items).slice(0,5);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;
  const aPlusEvidence=upgrade?{text:'Amazon says well-implemented Premium A+ Content can increase sales by up to 20%; results vary.',url:'https://sell.amazon.com/tools/a-content'}:null;
  return {policy,semantic,questions,report:{semantic:ranked(semantic),questions:ranked(questions),semanticTotal:opportunities(semantic).length,questionsTotal:opportunities(questions).length},visual,aPlusType:plusType,aPlusEvidence,videoEvidence,scope:'Preliminary text checks only. Evidence is not a verified COSMO, Rufus or Amazon ranking score.'};
