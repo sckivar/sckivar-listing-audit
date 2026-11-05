@@ -16,18 +16,15 @@ binding = "AUDIT_DB"
 database_name = "sckivar-listing-audit"
 database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
 
-# Preview is intentionally disabled for live lookups. Configure all free-tier
-# caps and server-side secrets only after confirming provider balances.
 [vars]
 ACCESS_ISSUER = "https://sckivar.cloudflareaccess.com"
 ACCESS_AUDIENCE = "6df971922cfecb1a6a5d3e0e845d58d846883ab365789e52a966364582cd2011"
-# Keep submissions off until list routing and notifications are verified.
-DETAILED_AUDIT_ENABLED = "false"
-LIVE_AUDIT_ENABLED = "false"
-AUDIT_MONTHLY_CAP = "0"
-SERPAPI_MONTHLY_CAP = "0"
-BRIGHTDATA_MONTHLY_CAP = "0"
-RAINFOREST_LIFETIME_CAP = "0"
-GEMINI_MONTHLY_CAP = "0"
-OPENROUTER_MONTHLY_CAP = "0"
-CF_AI_MONTHLY_CAP = "0"
+DETAILED_AUDIT_ENABLED = "true"
+LIVE_AUDIT_ENABLED = "true"
+AUDIT_MONTHLY_CAP = "3"
+SERPAPI_MONTHLY_CAP = "2"
+BRIGHTDATA_MONTHLY_CAP = "1"
+RAINFOREST_LIFETIME_CAP = "1"
+GEMINI_MONTHLY_CAP = "2"
+OPENROUTER_MONTHLY_CAP = "2"
+CF_AI_MONTHLY_CAP = "2"
