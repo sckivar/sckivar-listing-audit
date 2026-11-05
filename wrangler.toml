@@ -19,6 +19,8 @@ database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
 # Preview is intentionally disabled for live lookups. Configure all free-tier
 # caps and server-side secrets only after confirming provider balances.
 [vars]
+DETAILED_AUDIT_ENABLED = "true"
+AUDIT_FLAG_FIELD_ID = "6aec822453ae43001ca68e1e"
 LIVE_AUDIT_ENABLED = "false"
 AUDIT_MONTHLY_CAP = "0"
 SERPAPI_MONTHLY_CAP = "0"

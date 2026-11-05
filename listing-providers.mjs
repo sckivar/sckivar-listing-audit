@@ -8,12 +8,13 @@ const validate = (item, asin) => {
 };
 const normalized = (asin, item) => ({asin, marketplace:'US', postalCode:'10001', textComplete:false, ...item});
 const getResponse = async (fetcher, ...args) => { try { return await fetcher(...args); } catch { throw new Unavailable(); } };
+const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
 export function serpApi(key, fetcher=fetch) {
   return async ({asin}) => {
     const url=new URL('https://serpapi.com/search.json');
     for (const [k,v] of Object.entries({engine:'amazon_product',amazon_domain:'amazon.com',asin,delivery_zip:'10001',api_key:key})) url.searchParams.set(k,v);
     const res=await getResponse(fetcher,url); if (!res.ok) throw new Unavailable();
-    const data=await res.json(), item=data.product_results; if(data.error) throw new Unavailable(); validate(item,asin);
+    const data=await parseResponse(res), item=data?.product_results; if(data?.error) throw new Unavailable(); validate(item,asin);
     const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
     const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*(?:brand|visit the)\s*:\s*/i,'').trim():null;
@@ -24,8 +25,8 @@ export function rainforest(key, fetcher=fetch) {
   return async ({asin}) => {
     const url=new URL('https://api.rainforestapi.com/request');
     for (const [k,v] of Object.entries({type:'product',amazon_domain:'amazon.com',asin,customer_zipcode:'10001',include_a_plus_body:'true',api_key:key})) url.searchParams.set(k,v);
-    const res=await getResponse(fetcher,url); if(!res.ok) throw new Unavailable(); const data=await res.json(),item=data.product;
-    if(!data.request_info?.success) throw new Unavailable(); validate(item,asin);
+    const res=await getResponse(fetcher,url); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
+    if(!data?.request_info?.success) throw new Unavailable(); validate(item,asin);
     const plus=item.a_plus_content||{};
     return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:typeof plus.has_brand_story==='boolean'?plus.has_brand_story:null,videoCount:null});
   };
