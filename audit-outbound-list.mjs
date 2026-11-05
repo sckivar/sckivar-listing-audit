@@ -14,7 +14,7 @@ export function outboundAuditList(key, fetcher=fetch) {
    return matches[0];
   };
   const listId='6aecb40b974271001c51441f';
-  if((await search()).label_ids.includes(listId))throw Error('Existing membership requires review');
+  if((await search()).label_ids.includes(listId))return true;
   const response=await fetcher('https://api.apollo.io/api/v1/labels/add_entity_ids_to_label_names',{
    method:'POST',headers:{'content-type':'application/json','x-api-key':key},
    body:JSON.stringify({entity_ids:[contactId],label_names:['Sckivar | Brand Audit - From Email Tool (Outbound)'],modality:'contacts',async:false}),

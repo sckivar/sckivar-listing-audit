@@ -9,7 +9,7 @@ const contact=(labels=[])=>({id,email,label_ids:labels});
 let calls=[];
 const run=async(fn)=>{calls=[];return outboundAuditList('test',async(url,options)=>{calls.push({url:String(url),options});return fn(String(url),options) })(id,email)};
 
-await assert.rejects(run(async(url)=>url.endsWith('/contacts/search')?response([contact([list])]):assert.fail('Existing members must not be added again')),/Existing membership/);
+assert.equal(await run(async(url)=>url.endsWith('/contacts/search')?response([contact([list])]):assert.fail('Existing members must not be added again')),true);
 await assert.rejects(run(async(url)=>url.endsWith('/contacts/search')?response([contact(),contact()]):assert.fail('Ambiguous contacts must not be added')),/requires review/);
 await assert.rejects(run(async(url)=>url.endsWith('/contacts/search')?response([contact()],2):assert.fail('Incomplete search must not be added')),/requires review/);
 await assert.rejects(run(async(url)=>url.endsWith('/contacts/search')?response([contact()]):Response.json({})),/not confirmed/);
