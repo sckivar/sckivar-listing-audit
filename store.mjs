@@ -47,6 +47,9 @@ export class AuditStore {
     if (state === 'pending' && !snapshotId) throw new Error('A pending job needs its snapshot ID');
     await this.db.prepare(`UPDATE listing_jobs SET state = ?, snapshot_id = ?, updated_at = ? WHERE asin = ?`)
       .bind(state, snapshotId || null, now, asin).run();
+  }  async claimFailedSnapshot(asin, snapshotId, now = Date.now()) {
+    const row = await this.db.prepare(`UPDATE listing_jobs SET state = 'dispatching', updated_at = ? WHERE asin = ? AND state = 'pending' AND snapshot_id = ? RETURNING asin`).bind(now, asin, snapshotId).first();
+    return !!row;
   }
 
   async job(asin) {
