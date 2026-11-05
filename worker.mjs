@@ -13,8 +13,8 @@ export default {
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     if (url.pathname !== '/api/listing-readiness') {
-      if (!env.ASSETS || !['/','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
-      const assetUrl=new URL(request.url); if(assetUrl.pathname==='/')assetUrl.pathname='/listing-readiness.html';
+      if (!env.ASSETS || !['/','/listing-readiness','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
+      const assetUrl=new URL(request.url); if(assetUrl.pathname==='/')assetUrl.pathname='/listing-readiness';
       const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
       const h=new Headers(asset.headers);h.set('x-robots-tag','noindex, nofollow, noarchive');h.set('x-content-type-options','nosniff');
       return new Response(asset.body,{status:asset.status,headers:h});

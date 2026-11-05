@@ -25,6 +25,7 @@ let response=await worker.fetch(request('B000000001'),env);assert.equal(response
 response=await worker.fetch(request('B000000001'),env);assert.equal(response.status,200);assert.equal(calls,2,'Repeat must use cached report');
 response=await worker.fetch(request('B000000002'),env);assert.equal(response.status,429);assert.equal(calls,2,'Second ASIN must not call providers');
 let pending;try{await brightData('fake',async()=>Response.json({snapshot_id:'s_test'},{status:202}))({asin:'B000000001'})}catch(e){pending=e}assert.ok(pending instanceof Pending);assert.equal(pending.snapshotId,'s_test');
+pending=null;try{await brightData('fake',async()=>Response.json({snapshot_id:'s_test'}))({asin:'B000000001'})}catch(e){pending=e}assert.ok(pending instanceof Pending);assert.equal(pending.snapshotId,'s_test');
 let methods=[];const resumed=brightDataResult('fake',async(url,options)=>{methods.push(options.method||'GET');return String(url).includes('/progress/')?Response.json({status:'ready'}):Response.json([{asin:'B000000001',title:'Saved listing'}])});assert.equal((await resumed({asin:'B000000001',snapshotId:'s_test'})).title,'Saved listing');assert.deepEqual(methods,['GET','GET']);
 const original=output.semantic[0].evidence;output.semantic[0].evidence='a fabricated excerpt that is not in the product';await assert.rejects(()=>gemini('fake',fetch)({title:'Product for comfortable daily breathing'}));output.semantic[0].evidence=original;
 const assets={fetch:async()=>new Response('<html>preview</html>',{headers:{'content-type':'text/html'}})};

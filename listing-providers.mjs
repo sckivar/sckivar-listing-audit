@@ -47,7 +47,13 @@ export function brightData(key, fetcher=fetch) {
       throw new Pending('Snapshot must be persisted and resumed',id);
     }
     if(res.status>=500) throw new Pending('Provider error after dispatch; outcome is uncertain');
-    if(!res.ok) throw new Unavailable(); return brightItem(await res.json(),asin);
+    if(!res.ok) throw new Unavailable();
+    let payload; try { payload=await res.json(); } catch { throw new Pending('Provider response unreadable; dispatch outcome unknown'); }
+    if (payload && !Array.isArray(payload) && typeof payload.snapshot_id==='string') {
+      const id=/^[A-Za-z0-9_-]{1,200}$/.test(payload.snapshot_id)?payload.snapshot_id:null;
+      throw new Pending('Snapshot must be persisted and resumed',id);
+    }
+    return brightItem(payload,asin);
   };
 }
 
