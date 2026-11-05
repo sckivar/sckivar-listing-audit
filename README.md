@@ -32,7 +32,14 @@ changing IPs can lead to incorrect blocks or allow circumvention. Addresses are
 stored as keyed hashes, not raw IPs. A monthly total of at most 100 uncached
 audits is enforced by configuration, subject to confirmed provider allowances.
 
-`self-test.mjs` uses fake providers and an in-memory SQLite database. It does
+The local detailed-audit route creates a task on a matched Apollo contact and
+then sets the dedicated alert field, which is intended to trigger the existing
+Apollo email workflow. It is disabled in the deployed configuration. Contact
+updates for members of the existing website-inquiries list are held for manual
+review because another workflow could send a new-thread message. This is not
+a complete solution for all contacts and must not be enabled for clients yet.
+The code does not insert an internal notification into the original Gmail thread.
+
+The local tests use fake providers and an in-memory SQLite database. They do
 not test real account credentials, free-tier billing behavior, customer report
-accuracy, or the notification flow. The free detailed-audit request currently
-does not create an Apollo task or send an email and is not ready for clients.
+accuracy, Apollo workflow delivery, or the original-thread requirement.

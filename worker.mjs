@@ -12,21 +12,24 @@ import {allowAuditRequest} from './audit-rate-limit.mjs';
 import {DetailedAuditQueue} from './audit-requests.mjs';
 import {apolloAdapter} from './apollo-adapter.mjs';
 import {validateLeadInvite} from './lead-access.mjs';
-import {auditEmailAdapter} from './audit-email-adapter.mjs';
-import {deliverAuditEmail} from './audit-email-delivery.mjs';
+import {auditFlagAdapter} from './audit-flag.mjs';
+import {deliverAuditAlert} from './audit-alert-delivery.mjs';
 
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     if(url.pathname==='/api/detailed-audit') {
-      if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET||!env.AUDIT_EMAIL_KEY||!env.AUDIT_EMAIL_FROM)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
+      if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET||!env.AUDIT_FLAG_FIELD_ID)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
       const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
       if(response.status===202){
         const {eventId}=await response.clone().json();
         const delivery=await new DetailedAuditQueue(env.AUDIT_DB).process(eventId,apolloAdapter(env.APOLLO_KEY));
         if(delivery.state!=='sent') return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers});
-        const alert=await deliverAuditEmail(env.AUDIT_DB,eventId,auditEmailAdapter({apiKey:env.AUDIT_EMAIL_KEY,from:env.AUDIT_EMAIL_FROM}));
+        let updater;
+        try { updater=auditFlagAdapter(env.APOLLO_KEY,env.AUDIT_FLAG_FIELD_ID); }
+        catch { return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers}); }
+        const alert=await deliverAuditAlert(env.AUDIT_DB,eventId,updater);
         if(alert!=='sent') return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers});
       }
       return response;

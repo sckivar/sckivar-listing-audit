@@ -31,7 +31,17 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     for (const [k,v] of Object.entries({engine:'amazon_product',amazon_domain:'amazon.com',asin,delivery_zip:'10001',api_key:key})) url.searchParams.set(k,v);
     const res=await getResponse(fetcher,url,timeoutMs); if (!res.ok) throw new Unavailable();
     const data=await parseResponse(res), item=data?.product_results; if(data?.error) throw new Unavailable(); validate(item,asin);
-    const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
+    // Amazon serves the same image at multiple sizes. Count its image ID once,
+    // and do not infer an image count if any returned URL cannot be identified.
+    const rawImages=Array.isArray(item.thumbnails)?item.thumbnails:[];
+    const ids=rawImages.map(link=>{
+      if(typeof link!=='string') return null;
+      try { const u=new URL(link); if(u.protocol!=='https:'||!['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(u.hostname)) return null;
+        const name=u.pathname.match(/\/images\/I\/([^/]+)/)?.[1];
+        return name ? decodeURIComponent(name).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'') : null;
+      } catch { return null; }
+    });
+    const imageCount=ids.length && ids.every(Boolean) ? new Set(ids).size : null;
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
     const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*brand\s*:\s*/i,'').replace(/^\s*visit the\s+(.+?)\s+store\s*$/i,'$1').trim():null;
     // SerpApi places enhanced modules in product_description. A positive
@@ -39,7 +49,7 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     // does not establish that A+ or a Brand Story is missing.
     const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
