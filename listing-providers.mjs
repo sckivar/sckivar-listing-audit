@@ -1,0 +1,65 @@
+import {Unavailable, Pending} from './fallback.mjs';
+
+// These adapters are not wired to public traffic. Callers must reserve a
+// provider credit atomically and enforce the monthly limit before each call.
+const validate = (item, asin) => {
+  if (!item || typeof item.title !== 'string' || !item.title.trim()) throw new Unavailable();
+  if (item.asin && String(item.asin).toUpperCase() !== asin) throw new Unavailable();
+};
+const normalized = (asin, item) => ({asin, marketplace:'US', postalCode:'10001', textComplete:false, ...item});
+const getResponse = async (fetcher, ...args) => { try { return await fetcher(...args); } catch { throw new Unavailable(); } };
+export function serpApi(key, fetcher=fetch) {
+  return async ({asin}) => {
+    const url=new URL('https://serpapi.com/search.json');
+    for (const [k,v] of Object.entries({engine:'amazon_product',amazon_domain:'amazon.com',asin,delivery_zip:'10001',api_key:key})) url.searchParams.set(k,v);
+    const res=await getResponse(fetcher,url); if (!res.ok) throw new Unavailable();
+    const data=await res.json(), item=data.product_results; if(data.error) throw new Unavailable(); validate(item,asin);
+    const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
+    return normalized(asin,{title:item.title,brand:typeof item.brand==='object'?item.brand?.name:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount:imgs.length||null,aPlus:null,brandStory:null,videoCount:null});
+  };
+}
+export function rainforest(key, fetcher=fetch) {
+  return async ({asin}) => {
+    const url=new URL('https://api.rainforestapi.com/request');
+    for (const [k,v] of Object.entries({type:'product',amazon_domain:'amazon.com',asin,customer_zipcode:'10001',include_a_plus_body:'true',api_key:key})) url.searchParams.set(k,v);
+    const res=await getResponse(fetcher,url); if(!res.ok) throw new Unavailable(); const data=await res.json(),item=data.product;
+    if(!data.request_info?.success) throw new Unavailable(); validate(item,asin);
+    const plus=item.a_plus_content||{};
+    return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:typeof plus.has_brand_story==='boolean'?plus.has_brand_story:null,videoCount:null});
+  };
+}
+// Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly
+// stop on pending; the caller must persist and resume the job before enabling.
+const brightItem = (data, asin) => {
+  const item=Array.isArray(data)?data[0]:data; validate(item,asin);
+  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:typeof item.plus_content==='boolean'?item.plus_content:null,brandStory:null,videoCount:null});
+};
+export function brightData(key, fetcher=fetch) {
+  return async ({asin}) => {
+    let res;
+    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1})}); }
+    catch { throw new Pending('Dispatch outcome unknown; do not retry automatically'); }
+    if(res.status===202) {
+      let data; try { data=await res.json(); } catch { throw new Pending('Accepted job has no readable snapshot ID'); }
+      const id=typeof data?.snapshot_id==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(data.snapshot_id) ? data.snapshot_id : null;
+      throw new Pending('Snapshot must be persisted and resumed',id);
+    }
+    if(res.status>=500) throw new Pending('Provider error after dispatch; outcome is uncertain');
+    if(!res.ok) throw new Unavailable(); return brightItem(await res.json(),asin);
+  };
+}
+
+// Resume only a previously recorded job; this never starts a new collection.
+export function brightDataResult(key, fetcher=fetch) {
+  return async ({asin, snapshotId}) => {
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(snapshotId || '')) throw new Pending('Snapshot ID unavailable');
+    const base='https://api.brightdata.com/datasets/v3/';
+    const headers={authorization:`Bearer ${key}`};
+    let progress;
+    try { const res=await fetcher(base+'progress/'+encodeURIComponent(snapshotId),{headers}); if(!res.ok) throw Error(); progress=await res.json(); }
+    catch { throw new Pending('Snapshot status unavailable',snapshotId); }
+    if(progress.status!=='ready') throw new Pending(progress.status==='failed'?'Snapshot failed; review required':'Snapshot is still processing',snapshotId);
+    try { const res=await fetcher(base+'snapshot/'+encodeURIComponent(snapshotId)+'?format=json',{headers}); if(!res.ok)throw Error(); return brightItem(await res.json(),asin); }
+    catch { throw new Pending('Snapshot result unavailable',snapshotId); }
+  };
+}

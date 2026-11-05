@@ -1,0 +1,64 @@
+// Cloudflare preview: cached example only. No external providers are called.
+// Live retrieval stays disabled until quotas and provider adapters are tested.
+import sample from './sample.mjs';
+import {AuditStore} from './store.mjs';
+import {retrieveListing} from './retrieve.mjs';
+import {serpApi, brightData, brightDataResult, rainforest} from './listing-providers.mjs';
+import {gemini, openRouter, cloudflareAI} from './analysis-providers.mjs';
+import {firstAvailable, AI_ORDER, Pending} from './fallback.mjs';
+import {claimListingForIp} from './visitor-limit.mjs';
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url);
+    const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+    if (url.pathname !== '/api/listing-readiness') {
+      if (!env.ASSETS || !['/','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
+      const assetUrl=new URL(request.url); if(assetUrl.pathname==='/')assetUrl.pathname='/listing-readiness.html';
+      const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
+      const h=new Headers(asset.headers);h.set('x-robots-tag','noindex, nofollow, noarchive');h.set('x-content-type-options','nosniff');
+      return new Response(asset.body,{status:asset.status,headers:h});
+    }
+    if (request.method !== 'GET') return new Response(JSON.stringify({error:'Method not allowed.'}), {status:405, headers:{...headers,allow:'GET'}});
+    const asin = (url.searchParams.get('asin') || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{10}$/.test(asin)) return new Response(JSON.stringify({error:'Enter a valid ASIN.'}), {status:400,headers});
+    if (asin === sample.asin) {
+      if (env.LIVE_AUDIT_ENABLED === 'true') {
+        if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
+        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB))) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
+        catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
+      }
+      return Response.json({source:'cache',postal_code:'10001',data:{asin,title:sample.title,bullets:sample.bullets,imageCount:sample.image_count,aPlus:sample.a_plus_present,brandStory:sample.brand_story_present,videoCount:null,marketplace:'US',postalCode:'10001',textComplete:false,partialSample:true}}, {headers});
+    }
+    // Explicit opt-in and durable storage are required before any provider can
+    // run. Never treat unset credentials or budgets as enabled.
+    if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
+    try {
+      const store = new AuditStore(env.AUDIT_DB);
+      const caps = {audit:Number(env.AUDIT_MONTHLY_CAP)||0,serpapi:Number(env.SERPAPI_MONTHLY_CAP)||0,brightdata:Number(env.BRIGHTDATA_MONTHLY_CAP)||0,rainforest:Number(env.RAINFOREST_LIFETIME_CAP)||0};
+      const adapters = {};
+      if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
+      if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
+      if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET});
+      if (result.data.analysis) return Response.json({data:result.data},{headers});
+      const analysisJob='analysis:'+asin;
+      if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
+      try {
+      const cachedAfterLock=await store.cached(asin);
+      if (cachedAfterLock?.analysis) return Response.json({data:cachedAfterLock},{headers});
+      const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+      const period=new Date().toISOString().slice(0,7);
+      const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
+      const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
+      const full={...result.data,analysis:analysis.value};
+      await store.saveCache(asin,full,Date.now()+24*60*60*1000);
+      return Response.json({data:full},{headers});
+      } finally { await store.finishJob(analysisJob); }
+    } catch(error) {
+      if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
+      if (error?.message === 'Listing allowance reached') return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers});
+      return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
+    }
+  }
+};

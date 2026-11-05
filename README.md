@@ -1,0 +1,29 @@
+# Sckivar listing audit: Cloudflare staging
+
+This code is a staging implementation. Live lookup is disabled by default and
+the outreach email helper must not link to it until the complete flow is tested.
+The example listing is a partial, previously captured sample; it uses no
+listing-provider requests and is not a live Sckivar assessment.
+
+The Cloudflare D1 database `sckivar-listing-audit` has been created with the
+tables in `schema.sql`. `wrangler.toml` binds this database and keeps every
+provider cap at zero. Do not set `LIVE_AUDIT_ENABLED` to true until secrets,
+confirmed free limits, billing protections, provider response mappings, AI
+responses, and the public user journey have been verified. A workers.dev URL
+is public to anyone who has it; noindex is not access control.
+
+The intended provider order is SerpApi, Bright Data, Rainforest. Rainforest's
+trial cap is lifetime, not monthly. The AI order is Gemini, OpenRouter's free
+router, Cloudflare Workers AI. AI and source requests reserve allowance before
+running. Cached results and recovered Bright Data snapshots do not create a new
+collection. An uncertain Bright Data dispatch stays locked for manual review.
+
+One IP is associated with its first ASIN until manually reset; shared or
+changing IPs can lead to incorrect blocks or allow circumvention. Addresses are
+stored as keyed hashes, not raw IPs. A monthly total of at most 100 uncached
+audits is enforced by configuration, subject to confirmed provider allowances.
+
+`self-test.mjs` uses fake providers and an in-memory SQLite database. It does
+not test real account credentials, free-tier billing behavior, customer report
+accuracy, or the notification flow. The free detailed-audit request currently
+does not create an Apollo task or send an email and is not ready for clients.

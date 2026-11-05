@@ -1,0 +1,26 @@
+name = "sckivar-listing-audit-preview"
+main = "worker.mjs"
+compatibility_date = "2025-04-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "AUDIT_DB"
+database_name = "sckivar-listing-audit"
+database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
+
+# Preview is intentionally disabled for live lookups. Configure all free-tier
+# caps and server-side secrets only after confirming provider balances.
+[vars]
+LIVE_AUDIT_ENABLED = "false"
+AUDIT_MONTHLY_CAP = "0"
+SERPAPI_MONTHLY_CAP = "0"
+BRIGHTDATA_MONTHLY_CAP = "0"
+RAINFOREST_LIFETIME_CAP = "0"
+GEMINI_MONTHLY_CAP = "0"
+OPENROUTER_MONTHLY_CAP = "0"
+CF_AI_MONTHLY_CAP = "0"
