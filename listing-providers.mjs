@@ -9,7 +9,9 @@ const validate = (item, asin) => {
 // A requested delivery ZIP is not proof the provider applied it. Keep the
 // verified source location unknown unless a response independently confirms it.
 const normalized = (asin, item) => ({asin, marketplace:'US', requestedPostalCode:'10001', postalCode:null, textComplete:false, ...item});
-const getResponse = async (fetcher, ...args) => { try { return await fetcher(...args); } catch { throw new Unavailable(); } };
+// Limit how long a stalled lookup can hold the request. The caller already
+// reserved its allowance, so a timeout is never treated as a free request.
+const getResponse = async (fetcher, url, timeoutMs = 15000) => { try { return await fetcher(url,{signal:AbortSignal.timeout(timeoutMs)}); } catch { throw new Unavailable(); } };
 const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
 // Only an actual Amazon media URL in an image field counts as positive A+
 // evidence. Do not treat arbitrary listing text or a lookalike domain as proof.
@@ -23,11 +25,11 @@ const hasAmazonEnhancedMedia = value => {
     return hasAmazonEnhancedMedia(child);
   });
 };
-export function serpApi(key, fetcher=fetch) {
+export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
   return async ({asin}) => {
     const url=new URL('https://serpapi.com/search.json');
     for (const [k,v] of Object.entries({engine:'amazon_product',amazon_domain:'amazon.com',asin,delivery_zip:'10001',api_key:key})) url.searchParams.set(k,v);
-    const res=await getResponse(fetcher,url); if (!res.ok) throw new Unavailable();
+    const res=await getResponse(fetcher,url,timeoutMs); if (!res.ok) throw new Unavailable();
     const data=await parseResponse(res), item=data?.product_results; if(data?.error) throw new Unavailable(); validate(item,asin);
     const imgs=Array.isArray(item.thumbnails)?[...new Set(item.thumbnails.filter(x=>typeof x==='string'&&x.trim()))]:[];
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
@@ -52,11 +54,11 @@ const rainforestImageCount = item => {
  const ids=[main,...images.map(image=>image?.link)].map(imageId);
  return ids.some(id=>!id) ? null : new Set(ids).size;
 };
-export function rainforest(key, fetcher=fetch) {
+export function rainforest(key, fetcher=fetch, timeoutMs=15000) {
   return async ({asin}) => {
     const url=new URL('https://api.rainforestapi.com/request');
     for (const [k,v] of Object.entries({type:'product',amazon_domain:'amazon.com',asin,customer_zipcode:'10001',include_a_plus_body:'true',api_key:key})) url.searchParams.set(k,v);
-    const res=await getResponse(fetcher,url); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
+    const res=await getResponse(fetcher,url,timeoutMs); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
     if(!data?.request_info?.success) throw new Unavailable(); validate(item,asin);
     const plus=item.a_plus_content||{};
     return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:rainforestImageCount(item),aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:typeof plus.has_brand_story==='boolean'?plus.has_brand_story:null,videoCount:null});
@@ -71,7 +73,7 @@ const brightItem = (data, asin) => {
 export function brightData(key, fetcher=fetch) {
   return async ({asin}) => {
     let res;
-    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1})}); }
+    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1}),signal:AbortSignal.timeout(15000)}); }
     catch { throw new Pending('Dispatch outcome unknown; do not retry automatically'); }
     if(res.status===202) {
       let data; try { data=await res.json(); } catch { throw new Pending('Accepted job has no readable snapshot ID'); }
@@ -96,10 +98,10 @@ export function brightDataResult(key, fetcher=fetch) {
     const base='https://api.brightdata.com/datasets/v3/';
     const headers={authorization:`Bearer ${key}`};
     let progress;
-    try { const res=await fetcher(base+'progress/'+encodeURIComponent(snapshotId),{headers}); if(!res.ok) throw Error(); progress=await res.json(); }
+    try { const res=await fetcher(base+'progress/'+encodeURIComponent(snapshotId),{headers,signal:AbortSignal.timeout(15000)}); if(!res.ok) throw Error(); progress=await res.json(); }
     catch { throw new Pending('Snapshot status unavailable',snapshotId); }
     if(progress.status!=='ready') throw new Pending(progress.status==='failed'?'Snapshot failed; review required':'Snapshot is still processing',snapshotId);
-    try { const res=await fetcher(base+'snapshot/'+encodeURIComponent(snapshotId)+'?format=json',{headers}); if(!res.ok)throw Error(); return brightItem(await res.json(),asin); }
+    try { const res=await fetcher(base+'snapshot/'+encodeURIComponent(snapshotId)+'?format=json',{headers,signal:AbortSignal.timeout(15000)}); if(!res.ok)throw Error(); return brightItem(await res.json(),asin); }
     catch { throw new Pending('Snapshot result unavailable',snapshotId); }
   };
 }
