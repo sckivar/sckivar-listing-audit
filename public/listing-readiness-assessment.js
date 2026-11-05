@@ -58,8 +58,10 @@ function assess(input){
  const plusType=premium?'premium':(input.aPlusType==='premium'?'premium':(basic?'basic':(input.aPlusType==='basic'?'basic':'unknown')));
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
  const visual={images:count===null?null:count<7?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:null,brandStory:input.brandStory===false?'Brand Story missing':null,aPlus:plusType==='premium'||plusType==='basic'?upgrade:input.aPlus===false?'A+ Content missing':null,video:videoCount===0?'Listing video missing':null};
- const eligible=input.marketplace==='US' && input.category==='non-media';
- const policy={titleLength:[...title].length,status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
+ // Only a verified category may activate the US non-media rule. A raw or
+ // guessed category from a provider is not enough to make a policy claim.
+ const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
+ const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&eligible&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
  const opportunities=items=>items.filter(x=>x.status==='Opportunity');
  const ranked=items=>opportunities(items).slice(0,5);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;
