@@ -1,4 +1,4 @@
-name = "sckivar-listing-audit-preview"
+name = "sckivar-listing-audit"
 main = "worker.mjs"
 compatibility_date = "2025-04-01"
 workers_dev = true
@@ -19,10 +19,10 @@ database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
 # Preview is intentionally disabled for live lookups. Configure all free-tier
 # caps and server-side secrets only after confirming provider balances.
 [vars]
-# Contact updates can activate the existing inbound-enquiry workflow. Keep
-# submissions off until alerts are isolated from sequence enrollment.
+ACCESS_ISSUER = "https://sckivar.cloudflareaccess.com"
+ACCESS_AUDIENCE = "6df971922cfecb1a6a5d3e0e845d58d846883ab365789e52a966364582cd2011"
+# Keep submissions off until list routing and notifications are verified.
 DETAILED_AUDIT_ENABLED = "false"
-AUDIT_FLAG_FIELD_ID = "6aec822453ae43001ca68e1e"
 LIVE_AUDIT_ENABLED = "false"
 AUDIT_MONTHLY_CAP = "0"
 SERPAPI_MONTHLY_CAP = "0"
