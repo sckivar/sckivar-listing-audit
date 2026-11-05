@@ -21,13 +21,15 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
       } catch (error) {
         if (!(error instanceof FailedSnapshot)) throw error;
         if (!await store.claimFailedSnapshot(asin, job.snapshot_id, now)) throw new Pending('Recovery already in progress');
+        let recovered = false;
         try {
           const result = await firstAvailable(['rainforest'], adapters, {asin}, name => store.reserve(name, 'lifetime', Number(caps?.[name]) || 0));
+          recovered = true;
           await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
           await store.finishJob(asin);
           return {source:result.provider, data:result.value};
         } catch (recoveryError) {
-          await store.setJob(asin, 'pending', job.snapshot_id, now);
+          await store.setJob(asin, recovered ? 'uncertain' : 'pending', job.snapshot_id, now);
           throw recoveryError;
         }
       }
