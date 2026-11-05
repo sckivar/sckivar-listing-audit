@@ -1,4 +1,4 @@
-import {firstAvailable, LISTING_ORDER, Pending, Unavailable} from './fallback.mjs';
+import {firstAvailable, LISTING_ORDER, Pending, Unavailable, FailedSnapshot} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 
 // All caps are supplied by configuration and default to zero. A request that
@@ -13,10 +13,24 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     if (job?.state === 'pending' && job.snapshot_id && adapters.brightdataResume) {
       // Only retrieve an existing snapshot; this path never reserves or starts
       // another collection. Any error leaves the existing job in place.
-      const data = await adapters.brightdataResume({asin, snapshotId:job.snapshot_id});
+      try {
+        const data = await adapters.brightdataResume({asin, snapshotId:job.snapshot_id});
       await store.saveCache(asin, data, now + 24 * 60 * 60 * 1000);
       await store.finishJob(asin);
       return {source:'brightdata', data};
+      } catch (error) {
+        if (!(error instanceof FailedSnapshot)) throw error;
+        if (!await store.claimFailedSnapshot(asin, job.snapshot_id, now)) throw new Pending('Recovery already in progress');
+        try {
+          const result = await firstAvailable(['rainforest'], adapters, {asin}, name => store.reserve(name, 'lifetime', Number(caps?.[name]) || 0));
+          await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
+          await store.finishJob(asin);
+          return {source:result.provider, data:result.value};
+        } catch (recoveryError) {
+          await store.setJob(asin, 'pending', job.snapshot_id, now);
+          throw recoveryError;
+        }
+      }
     }
     throw new Pending('A listing request is already in progress or needs review');
   }
