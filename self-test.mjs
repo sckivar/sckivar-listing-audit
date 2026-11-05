@@ -10,6 +10,24 @@ import {gemini} from './analysis-providers.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
 const d1={prepare(q){let values=[];return {bind(...args){values=args;return this},async first(){return db.prepare(q).get(...values)||null},async run(){return db.prepare(q).run(...values)}}}};
+// The saved Pneuma snapshot is served even when its table is absent. Neither
+// this path nor the database fixture may dispatch a listing provider call.
+const realFetch=globalThis.fetch;let sampleCalls=0;
+globalThis.fetch=async()=>{sampleCalls++;throw new Error('Unexpected provider request')};
+const sampleReq=new Request('https://example.test/api/listing-readiness?asin=B0F2PGZ7ZN');
+let sampleResponse=await worker.fetch(sampleReq,{AUDIT_DB:d1});
+let savedSample=await sampleResponse.json();
+assert.equal(sampleResponse.status,200);assert.equal(savedSample.data.postalCode,null);
+assert.equal(savedSample.source_postal_code,null);assert.equal(savedSample.data.bullets.length,5);
+db.exec(await readFile(new URL('./pneuma-fixture.sql',import.meta.url),'utf8'));
+let pinned=JSON.parse(db.prepare('SELECT payload FROM listing_fixture WHERE asin = ?').get('B0F2PGZ7ZN').payload);
+pinned.title+=' (fixture verification)';db.prepare('UPDATE listing_fixture SET payload = ? WHERE asin = ?').run(JSON.stringify(pinned),'B0F2PGZ7ZN');
+savedSample=await (await worker.fetch(sampleReq,{AUDIT_DB:d1})).json();
+assert.match(savedSample.data.title,/fixture verification/);assert.equal(savedSample.data.provenance.sourcePostalCode,null);
+db.prepare('UPDATE listing_fixture SET payload = ? WHERE asin = ?').run('{broken','B0F2PGZ7ZN');
+savedSample=await (await worker.fetch(sampleReq,{AUDIT_DB:d1})).json();
+assert.doesNotMatch(savedSample.data.title,/fixture verification/);assert.equal(savedSample.data.bullets.length,5);
+assert.equal(sampleCalls,0);globalThis.fetch=realFetch;
 const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const output={semantic:ids.map((id,i)=>({id,status:i===0?'opportunity':i===1?'partial':'evident',evidence:'comfortable daily breathing',issue:'Clarify who benefits, so buyers know if it fits their needs.'})),questions:Array.from({length:10},(_,i)=>({question:`Question number ${i}?`,priority:i<5?'must':'should',status:i===0?'opportunity':i===1?'partial':'evident',evidence:'comfortable daily breathing',issue:'Explain the detail so buyers can choose confidently.'}))};
 let calls=0;

@@ -3,6 +3,14 @@
 export class AuditStore {
   constructor(db) { this.db = db; }
 
+  // Pinned historical fixtures are separate from ZIP-specific live caches.
+  // The caller must independently validate their fields and provenance.
+  async fixture(asin) {
+    const row = await this.db.prepare('SELECT payload FROM listing_fixture WHERE asin = ?').bind(asin).first();
+    if (!row) return null;
+    try { return JSON.parse(row.payload); } catch { return null; }
+  }
+
   async reserve(provider, period, cap) {
     if (!Number.isSafeInteger(cap) || cap <= 0) return false;
     const row = await this.db.prepare(`INSERT INTO provider_usage (provider, period, used)

@@ -28,7 +28,20 @@ export default {
         try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB))) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
         catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
       }
-      return Response.json({source:'cache',postal_code:'10001',data:{asin,title:sample.title,bullets:sample.bullets,imageCount:sample.image_count,aPlus:sample.a_plus_present,brandStory:sample.brand_story_present,videoCount:null,marketplace:'US',postalCode:'10001',textComplete:false,partialSample:true}}, {headers});
+      // A missing database, a missing migration or a corrupt row falls back to
+      // the embedded snapshot, never to a chargeable product lookup.
+      let saved = sample;
+      if (env.AUDIT_DB) {
+        try {
+          const fixture = await new AuditStore(env.AUDIT_DB).fixture(asin);
+          if (fixture?.asin === asin && fixture.marketplace === 'US' &&
+              typeof fixture.title === 'string' && fixture.title.trim() &&
+              Array.isArray(fixture.bullets) && fixture.bullets.length &&
+              fixture.bullets.every(b => typeof b === 'string') &&
+              fixture.source_postal_code === null) saved = fixture;
+        } catch { /* fall back to the embedded fixture */ }
+      }
+      return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});
     }
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.

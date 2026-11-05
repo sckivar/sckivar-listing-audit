@@ -5,6 +5,15 @@ the outreach email helper must not link to it until the complete flow is tested.
 The example listing is a partial, previously captured sample; it uses no
 listing-provider requests and is not a live Sckivar assessment.
 
+`pneuma-fixture.sql` creates and seeds a separate, pinned `listing_fixture`
+table for the previously retrieved Pneuma US snapshot. Its original SerpApi
+request had no ZIP parameter; the stored source ZIP is therefore unknown.
+The worker serves this fixture without calling any provider, falling back to
+the embedded copy if the table is unavailable or the row is invalid. Apply the
+SQL migration to the private D1 database before relying on database storage.
+This historical snapshot does not automatically refresh or establish current
+listing accuracy. The preview report uses separate sample presentation text.
+
 The Cloudflare D1 database `sckivar-listing-audit` has been created with the
 tables in `schema.sql`. `wrangler.toml` binds this database and keeps every
 provider cap at zero. Do not set `LIVE_AUDIT_ENABLED` to true until secrets,
