@@ -15,7 +15,8 @@ export async function loadGallery(urls,fetcher=fetch){
 export function validateVisualResult(value,index){
  if(!Number.isInteger(index)||index<0||index>6||!Array.isArray(value?.opportunities))throw Error('Invalid visual response');
  return value.opportunities.slice(0,3).filter(x=>typeof x?.observation==='string'&&x.observation.trim().length>=12&&x.observation.length<=240&&typeof x?.opportunity==='string'&&x.opportunity.trim().length>=12&&x.opportunity.length<=240&&!/[<>]/.test(x.observation+x.opportunity)).map(x=>({imageIndex:index,observation:x.observation.trim(),opportunity:x.opportunity.trim()}));
-}
+}export async function assessGallery({urls,binding,reserve,fetcher=fetch}){ if(!binding||typeof reserve!=='function'||!Array.isArray(urls)||!urls.length)return []; const images=await loadGallery(urls,fetcher),results=[]; for(let i=0;i<images.length;i++){if(!await reserve())break;try{results.push(...await inspectImage(binding,images[i],i))}catch{}} return results.slice(0,7); }
+
 export async function inspectImage(binding,image,index,timeoutMs=30000){
  if(!binding||!(image?.bytes instanceof Uint8Array)||image.bytes.length<1||image.bytes.length>1048576||!['image/jpeg','image/png','image/webp'].includes(image.mime))throw Error('Invalid image');
  let binary='';for(let i=0;i<image.bytes.length;i+=8192)binary+=String.fromCharCode(...image.bytes.subarray(i,i+8192));
