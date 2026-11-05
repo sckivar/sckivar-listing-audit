@@ -24,6 +24,16 @@ const hasAmazonEnhancedMedia = value => {
     }
     return hasAmazonEnhancedMedia(child);
   });
+};const serpDescription = (data, item) => {
+  const parts=[];
+  const add = value => { if (typeof value === 'string' && value.trim()) parts.push(value.trim()); };
+  add(item.description);
+  if (Array.isArray(data.product_description)) for (const section of data.product_description) {
+    if (!section || typeof section !== 'object') continue;
+    add(section.title); add(section.text);
+    if (Array.isArray(section.features)) for (const feature of section.features) { add(feature?.title); add(feature?.text); }
+  }
+  return [...new Set(parts)].join('\n').slice(0,5000) || null;
 };
 export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
   return async ({asin}) => {
@@ -49,7 +59,7 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     // does not establish that A+ or a Brand Story is missing.
     const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
