@@ -6,7 +6,9 @@ const check=(out,content)=>{
  if(!Array.isArray(out?.semantic)||out.semantic.length!==11||!Array.isArray(out.questions)||out.questions.length!==10)throw new Unavailable();
  if([...out.semantic.map(x=>x?.id)].sort().join('|')!==[...relationships].sort().join('|'))throw new Unavailable();
  if(new Set(out.questions.map(x=>String(x?.question||'').trim().toLowerCase())).size!==10)throw new Unavailable();
- const corpus=[content.title,...content.bullets,content.description].join(' ').replace(/\s+/g,' ').toLowerCase();
+ // An excerpt must come from one actual listing field. Joining fields first
+ // could fabricate a quote spanning the end of one bullet and the next.
+ const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
   // A captured excerpt cannot establish what the complete page omits. Drop
@@ -15,7 +17,7 @@ const check=(out,content)=>{
    entry.status='insufficient';
   }
   if(['opportunity','partial','evident'].includes(entry.status)){
-   if(typeof entry.evidence!=='string'||entry.evidence.trim().length<12||!corpus.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))throw new Unavailable();
+   if(typeof entry.evidence!=='string'||entry.evidence.trim().length<12||!excerpts.some(s=>s.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase())))throw new Unavailable();
    if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue)))throw new Unavailable();
   }
  }
