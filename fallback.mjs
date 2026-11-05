@@ -10,8 +10,8 @@ export async function firstAvailable(order, adapters, input, reserve) {  let bes
     try {
       if (!await reserve(name)) continue;
       const value=await adapter(input);      if (value != null) {
-        if (order !== AI_ORDER || Number.isInteger(value.score)) return {provider:name,value};
-        const quality = (value.semantic?.length || 0) + (value.questions?.length || 0);
+        if (order !== AI_ORDER) return {provider:name,value}; const semanticCount=Math.min(5,value.semantic?.length||0), questionCount=Math.min(5,value.questions?.length||0); if(Number.isInteger(value.score) && semanticCount===5 && questionCount===5) return {provider:name,value};
+        const quality = 2*(semanticCount+questionCount)+(Number.isInteger(value.score)?1:0);
         if (!bestPartial || quality > bestPartial.quality) bestPartial = {provider:name,value,quality};
       }
     } catch (error) {
