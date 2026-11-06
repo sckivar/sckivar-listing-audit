@@ -16,6 +16,7 @@ import {outboundAuditList} from './audit-outbound-list.mjs';
 import {deliverAuditAlert} from './audit-alert-delivery.mjs';
 import {issueLeadInvite} from './invite-issuer.mjs';
 import {verifyAccessAssertion} from './access-verifier.mjs';
+const hasCompletedAnalysis = analysis => analysis?.version === 3 && Number.isInteger(analysis.score) && analysis.score >= 0 && analysis.score <= 100 && Array.isArray(analysis.semantic) && Array.isArray(analysis.questions);
 
 export default {
   async fetch(request, env = {}) {
@@ -106,17 +107,18 @@ export default {
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,testSourceBudget:{key:'nov-6-test-budget',cap:9}});
-      if (result.data.analysis?.version === 3) return Response.json({data:result.data},{headers});
+      if (hasCompletedAnalysis(result.data.analysis)) return Response.json({data:result.data},{headers});
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
       try {
       const cachedAfterLock=await store.cached(asin);
-      if (cachedAfterLock?.analysis?.version === 3) return Response.json({data:cachedAfterLock},{headers});
+      if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return Response.json({data:cachedAfterLock},{headers});
       const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
       const period=new Date().toISOString().slice(0,7);
       const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
       const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
       const full={...result.data,analysis:{...analysis.value,version:3}};
+      if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
       await store.saveCache(asin,full,Date.now()+24*60*60*1000);
       return Response.json({data:full},{headers});
       } finally { await store.finishJob(analysisJob); }
