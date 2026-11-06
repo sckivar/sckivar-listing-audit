@@ -2,6 +2,17 @@
  const button=document.getElementById('run'),asin=document.getElementById('asin'),loading=document.getElementById('loading'),msg=document.getElementById('message'),sample=document.getElementById('report');
  const add=(parent,tag,text,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=text;parent.appendChild(e);return e};
  const validCoverage=c=>{if(!c||typeof c!=='object')return false;const group=(x,max,min)=>x&&Number.isInteger(x.assessed)&&Number.isInteger(x.applicable)&&Number.isInteger(x.unknown)&&x.assessed>=min&&x.assessed<=x.applicable&&x.applicable<=max&&x.unknown===x.applicable-x.assessed;const anchors=(n,assessed)=>Number.isInteger(n)&&n>=4&&n<=assessed;return Boolean(group(c.semantic,11,8)&&group(c.questions,10,5)&&anchors(c.semanticDistinctExcerpts,c.semantic.assessed)&&anchors(c.questionDistinctExcerpts,c.questions.assessed))};
+ const listingHeading=input=>{
+  const clean=x=>typeof x==='string'?x.replace(/\s+/gu,' ').trim():'';
+  const brand=clean(input?.brand),title=clean(input?.title);
+  let product=title;
+  if(brand&&title.slice(0,brand.length).toLocaleLowerCase()===brand.toLocaleLowerCase()){
+   const rest=title.slice(brand.length);
+   if(!rest||!/[\p{L}\p{N}]/u.test(rest[0]))product=rest.replace(/^[\s:|–—\-·®™]+/u,'');
+  }
+  const chars=Array.from(product);if(chars.length>75){const prefix=chars.slice(0,75).join('');const space=prefix.lastIndexOf(' ');product=(space>=40?prefix.slice(0,space):prefix).trimEnd()+'…';}
+  return brand&&product?brand+' · '+product:brand||product||'Your Listing';
+ };
  const bindReport=(section,id,email)=>{section.dataset.auditAsin=id;section.dataset.auditEmail=email.trim().toLowerCase()};
  button.addEventListener('click',async event=>{
   const id=asin.value.trim().toUpperCase();
@@ -26,8 +37,8 @@
    if(!result)throw new Error('Your listing is still being prepared. Please try again shortly.');
    if(id==='B0F2PGZ7ZN' && result.source==='saved_snapshot' && result.data?.partialSample===true){const input=result.data||{};const assessment=SckivarAssessment.assess(input);document.getElementById('sample-creative-fallback').hidden=true;sample.insertBefore(sample.querySelector('.readiness'),sample.querySelector('.panel'));bindReport(sample,id,requestEmail);await SckivarMotion.wait(started);loading.classList.add('hidden');SckivarMotion.reveal(sample,55);return;}
    const input=result.data;const assessment=SckivarAssessment.assess(input);const section=document.createElement('section');section.id='live-report';bindReport(section,id,requestEmail);
-   const header=add(section,'div','','panel');add(header,'p','US listing · '+id,'tag');add(header,'h2',input.title||'Your listing');add(header,'p','Your report uses the listing information available for this US marketplace request.');
-   if(assessment.policy.showTitleWarning){const box=add(section,'div','','panel');add(box,'p','Listing Format · US','tag');const warning=add(box,'div','','warning-line');add(warning,'h2','Review the Title');add(warning,'span','Opportunity','warning-chip attention');add(box,'p',`The displayed title has ${assessment.policy.titleLength} characters. Amazon has updated its title guidelines. Review your item name and highlights; your item name may need to be shorter.`);const link=add(box,'a','Amazon Title Guidance','source-link');link.href='https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470';}
+   const header=add(section,'div','','panel');add(header,'p','US listing · '+id,'tag');add(header,'h2',listingHeading(input));add(header,'p','Your report uses the listing information available for this US marketplace request.');
+   if(assessment.policy.showTitleWarning){const box=add(section,'div','','panel');add(box,'p','Listing Format · US','tag');const warning=add(box,'div','','warning-line');add(warning,'h2','Review the Title');add(warning,'span','Opportunity','warning-chip attention');add(box,'p',`Your listing title has ${assessment.policy.titleLength} characters. Amazon has updated its title guidelines. Review your item name and highlights; your item name may need to be shorter.`);const link=add(box,'a','Amazon Title Guidance','source-link');link.href='https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470';}
    const score=input.analysis&&input.analysis.score;
    if(!Number.isInteger(score)||score<0||score>100||input.analysis?.analysisRulesVersion!==3||input.analysis?.scoreMethod!=='scoped-v1'||!validCoverage(input.analysis.scoreCoverage))throw new Error('The report could not be verified. Please try again later.');
    if(Number.isInteger(score)&&score>=0&&score<=100){const box=add(section,'div','','panel readiness');section.insertBefore(box,header.nextSibling);const gauge=add(box,'div','','gauge');gauge.setAttribute('role','img');gauge.setAttribute('aria-label',`Sckivar readiness score: ${score} out of 100`);gauge.style.background=`conic-gradient(#d34bff 0 ${score}%,#39313e ${score}% 100%)`;const inner=add(gauge,'div','','gauge-inner');add(inner,'div',String(score),'gauge-value');add(inner,'div','OUT OF 100','gauge-caption');const text=add(box,'div','');add(text,'p','Overall Readiness','tag');add(text,'h2','Your Listing Readiness Score');const coverage=input.analysis.scoreCoverage.questions;if(coverage.assessed<8){add(text,'p',`Preliminary score based on the available listing text and ${coverage.assessed} of ${coverage.applicable} applicable buyer questions.`);}else{add(text,'p','A Sckivar assessment based on the listing information available for this review.');}}
