@@ -92,7 +92,7 @@ const brightItem = (data, asin) => {
 export function brightData(key, fetcher=fetch, timeoutMs=65000) {
   return async ({asin}) => {
     let res;
-    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1}),signal:AbortSignal.timeout(timeoutMs)}); }
+    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true&format=json',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1}),signal:AbortSignal.timeout(timeoutMs)}); }
     catch { throw new Pending('Dispatch outcome unknown; do not retry automatically'); }
     if(res.status===202) {
       let data; try { data=await res.json(); } catch { throw new Pending('Accepted job has no readable snapshot ID'); }
