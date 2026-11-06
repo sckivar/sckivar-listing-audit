@@ -12,6 +12,21 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
+  if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
+   const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
+   const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();
+   const contradicted=subject&&excerpts.some(field=>{
+    let offset=-1;
+    while((offset=field.indexOf(subject,offset+1))!==-1){
+     const before=field.slice(Math.max(0,offset-32),offset);
+     const after=field.slice(offset+subject.length,offset+subject.length+48);
+     if(!/\b(?:no|not|never|without)\s+(?:(?:[a-z0-9-]+)\s+){0,2}$/i.test(before) && /^\s+(?:is|are)\s+(?:included|provided|offered|available|present)\b/i.test(after))return true;
+    }
+    return false;
+   });
+   const unqualifiedAbsence=/\b(?:missing|absent|lacks?|omits?)\b|\bnot\s+(?:included|provided|mentioned|stated|specified|shown|listed|covered|addressed|available)\b|\b(?:does\s+not|doesn't|doesn’t)\s+(?:include|provide|mention|specify|state|describe|show|cover|list|address|explain)\b/i;
+   if(contradicted || (!content.textComplete && unqualifiedAbsence.test(entry.issue))) { entry.status='insufficient'; continue; }
+  }
   // A captured excerpt cannot establish what the complete page omits. Drop
   // broad omission claims rather than manufacture a finding from partial data.
   if(!content.textComplete && ['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && /(?:\b(?:listing|product page|page)\b.{0,50}\b(?:does not|doesn't|doesn’t|fails to|lacks?|omits?|only (?:shows|says|highlights|mentions|covers))\b|\b(?:missing|absent|not (?:mentioned|included|addressed|specified|shown|covered))\b.{0,40}\b(?:listing|product page|page)\b)/i.test(entry.issue)) {
