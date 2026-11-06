@@ -53,6 +53,6 @@ assert.equal(visual.visual.video,null,'HikeGoo unknown video does not become a f
 assert.equal(visual.visual.aPlus,null,'unknown A+ does not become a false opportunity');
 assert.equal(visual.visual.brandStory,null,'unknown Brand Story does not become a false opportunity');
 visual=globalThis.SckivarAssessment.assess({aPlus:true});
-assert.equal(visual.visual.aPlus,null,'unclassified A+ is not called an improvement opportunity');
+assert.match(visual.visual.aPlus,/benefit-led visuals and modules could/i,'unclassified A+ offers a conditional improvement without claiming subtype');
 visual=globalThis.SckivarAssessment.assess({brandStory:false});
 assert.match(visual.visual.brandStory,/missing/i,'confirmed Brand Story absence is shown');
