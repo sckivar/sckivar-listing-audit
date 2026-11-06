@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rainforest} from './listing-providers.mjs';
+const asin='B08NCDSV82';
+const probe=plus=>rainforest('fake',async()=>({ok:true,json:async()=>({request_info:{success:true},product:{asin,title:'Test listing',a_plus_content:plus}})}))({asin});
+test('documented positive Brand Story flag remains supported',async()=>assert.equal((await probe({has_brand_story:true})).brandStory,true));
+test('documented explicit false remains distinct from omission',async()=>assert.equal((await probe({has_brand_story:false})).brandStory,false));
+test('nonempty documented story can establish positive when flag missing',async()=>assert.equal((await probe({brand_story:{hero_image:'https://m.media-amazon.com/images/S/aplus-media-library-service-media/abc.jpg'}})).brandStory,true));
+test('meaningful documented brand description establishes positive',async()=>assert.equal((await probe({brand_story:{description:'Small family owned makers'}})).brandStory,true));
+test('documented story image or FAQ establishes positive',async()=>{assert.equal((await probe({brand_story:{images:['https://m.media-amazon.com/images/S/aplus-media-library-service-media/example.jpg']}})).brandStory,true);assert.equal((await probe({brand_story:{faqs:[{title:'Why our ingredients?',body:'Our family picks every ingredient.'}]}})).brandStory,true)});
+test('empty, missing, generic, or malformed object never infers absence',async()=>{for(const plus of [{},{brand_story:{}},{brand_story:[]},{brand_story:{description:'n/a'}},{brand_story:{random:'unverified'}}])assert.equal((await probe(plus)).brandStory,null)});
+test('contradictory explicit false and positive object is unknown',async()=>assert.equal((await probe({has_brand_story:false,brand_story:{description:'Small family owned makers'}})).brandStory,null));
+test('reject a lookalike media domain',async()=>assert.equal((await probe({brand_story:{hero_image:'https://m.media-amazon.com.attacker.test/images/S/aplus-media/example'}})).brandStory,null));
+test('listing data uses requested ZIP but never claims it is verified',async()=>{const r=await probe({});assert.equal(r.requestedPostalCode,'10001');assert.equal(r.postalCode,null)});
