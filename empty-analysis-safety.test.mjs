@@ -12,7 +12,7 @@ const sql=new DatabaseSync(':memory:');sql.exec(await readFile(new URL('./schema
 const db={prepare(q){let args=[];return{bind(...v){args=v;return this},async first(){return sql.prepare(q).get(...args)??null},async run(){return sql.prepare(q).run(...args)},async all(){return {results:sql.prepare(q).all(...args)}}}}};
 const now=Date.now(),asin='B0TEST1234',email='person@example.com',secret='s'.repeat(40),token=await createLeadInvite(email,secret,now+60000);
 const coverage={semantic:{assessed:10,applicable:10,unknown:0},questions:{assessed:10,applicable:10,unknown:0},semanticDistinctExcerpts:10,questionDistinctExcerpts:10};
-const bad={score:100,analysisRulesVersion:3,analysisRevision:3,scoreMethod:'scoped-v1',scoreCoverage:coverage,semantic:[],questions:[]};
+const bad={score:100,analysisRulesVersion:3,analysisRevision:4,scoreMethod:'scoped-v1',scoreCoverage:coverage,semantic:[],questions:[]};
 assert.equal(hasCompletedAnalysis(bad),false,'previously cached empty perfect report is invalid');
 assert.equal(hasCompletedAnalysis({...bad,semantic:[{id:'test'}]}),false,'a perfect score needs proven complete source text');
 assert.equal(hasCompletedAnalysis({...bad,score:65,semantic:[{id:'test'}]}),false,'a scored report with an empty question section is invalid');
