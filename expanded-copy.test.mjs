@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import {gemini} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const out={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Buyer question ${i}?`,priority:'must',status:'insufficient'}))};
+const issue='Explain how the single-ingredient salmon treat fits into a daily training routine, including appropriate portion guidance alongside regular meals. This gives shoppers a clearer basis for choosing rewards that suit their pet’s routine without assuming how much should be fed.';
+assert(issue.length>240&&issue.length<=500);const words=issue.trim().split(/\s+/).length;assert(words>=35&&words<=45,`Unexpected ${words} words`);
+out.semantic[2]={id:'situation',status:'partial',evidence:'single-ingredient salmon treat for training',issue};let request;
+const fetcher=async(_url,opts)=>{request=JSON.parse(opts.body);return{ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(out)}]}}]})}};
+let result=await gemini('test',fetcher)({title:'A single-ingredient salmon treat for training.',bullets:[],textComplete:false});assert.equal(result.semantic[0].issue,issue);assert.match(request.systemInstruction.parts[0].text,/around 25 to 40 words, with a maximum of 45/);assert.match(request.systemInstruction.parts[0].text,/Avoid generic advice, repeated ideas, and invented facts/);
+out.semantic[2].issue='Clarify '+ 'relevant '.repeat(60)+'product detail.';result=await gemini('test',fetcher)({title:'A single-ingredient salmon treat for training.',bullets:[],textComplete:false});assert.equal(result.semantic.length,0,'Excessive issue text remains rejected');
+console.log('Product-specific 35–45-word copy above the old 240-character limit is retained; excessive text is rejected.');

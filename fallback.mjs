@@ -1,26 +1,106 @@
-// Ordered failover; a pending collection must never be retried blindly.
+// Shared ordered failover for injected source and AI adapters. A pending job
+// must never be retried or bypassed: it may already have consumed a credit.
 export class Pending extends Error {
   constructor(message, snapshotId = null) { super(message); this.snapshotId = snapshotId; }
-}export class Unavailable extends Error {}
+}
+export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
-export async function firstAvailable(order, adapters, input, reserve) {  let bestPartial = null, bestScored = null; const collectedSemantic=new Map(), collectedQuestions=new Map();
+export async function firstAvailable(order, adapters, input, reserve) {
+  let bestPartial=null, bestScored=null;
+  const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
+  const collectedSemantic = new Map(), collectedQuestions = new Map();
   for (const name of order) {
     const adapter=adapters[name];
     if (!adapter) continue;
     try {
-      if (!await reserve(name)) { if (order === AI_ORDER) console.warn('audit-ai-skipped',name,'reservation-unavailable'); continue; }
-      const value=await adapter(input); if (order === AI_ORDER && value) { const d=value.diagnostics || {}, e=d.scoreEvidence || {}; const n=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max?x:null; console.info('audit-ai-result',name,JSON.stringify({scored:Number.isInteger(value.score),semanticFindings:n(value.semantic?.length,11),questionFindings:n(value.questions?.length,10),semanticAssessed:n(e.semanticAssessed,11),questionsAssessed:n(e.questionsAssessed,10),semanticAnchors:n(e.semanticDistinctExcerpts,11),questionAnchors:n(e.questionDistinctExcerpts,10)})); }      if (value != null) {
-        if (order !== AI_ORDER) return {provider:name,value}; if(Number.isInteger(value.score) && value.score >= 0 && value.score <= 100) { const sem=Math.min(3,value.semantic?.length||0), questions=Math.min(3,value.questions?.length||0), balance=Math.min(sem,questions), total=sem+questions; if(!bestScored || balance>bestScored.balance || (balance===bestScored.balance && total>bestScored.total)) bestScored = {provider:name,value,balance,total}; } for(const item of value.semantic||[]) if(item?.id&&!collectedSemantic.has(item.id)) collectedSemantic.set(item.id,item); for(const item of value.questions||[]){const key=String(item?.question||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); if(key&&!collectedQuestions.has(key)) collectedQuestions.set(key,item);} const semanticCount=Math.min(3,value.semantic?.length||0), questionCount=Math.min(3,value.questions?.length||0); if(Number.isInteger(value.score) && semanticCount===3 && questionCount===3) return {provider:name,value};
+      if (!await reserve(name)) {
+        if (order === AI_ORDER) console.info('audit-ai-skipped',name,'ALLOWANCE_UNAVAILABLE');
+        continue;
+      }
+      let value=await adapter(input);
+      if (value != null) {
+        if (order !== AI_ORDER) return {provider:name,value};
+        if (!Number.isInteger(value.score)||value.score<0||value.score>100) value={...value,score:null};
+        // Log aggregate validation only. Never log prompts, listing text,
+        // evidence, identities, credentials, or the provider response body.
+        const diagnostics=value.diagnostics;
+        const count=(number,max)=>Number.isInteger(number)&&number>=0&&number<=max?number:null;
+        const evidence=diagnostics?.scoreEvidence;
+        console.info('audit-ai-result',name,JSON.stringify({
+          scored:Number.isInteger(value.score),
+          semanticFindings:count(value.semantic?.length,11),questionFindings:count(value.questions?.length,10),
+          semanticAssessed:count(evidence?.semanticAssessed,11),questionsAssessed:count(evidence?.questionsAssessed,10),
+          semanticAnchors:count(evidence?.semanticDistinctExcerpts,11),questionAnchors:count(evidence?.questionDistinctExcerpts,10),
+          invalidEvidence:count(diagnostics?.rejected?.invalidEvidence,21),invalidIssue:count(diagnostics?.rejected?.invalidIssue,21),broadOmission:count(diagnostics?.rejected?.broadOmission,21)
+        }));
+        for (const item of value.semantic || []) if (item?.id && !collectedSemantic.has(item.id)) collectedSemantic.set(item.id,item);
+        for (const item of value.questions || []) {
+          const key=String(item?.question || '').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+          if (key && !collectedQuestions.has(key)) collectedQuestions.set(key,item);
+        }
+        const semanticCount=Math.min(3,value.semantic?.length||0), questionCount=Math.min(3,value.questions?.length||0);
+        const validScore=Number.isInteger(value.score)&&value.score>=0&&value.score<=100;
+        if(validScore && semanticCount===3 && questionCount===3) return {provider:name,value:limitFindings(value)};
         const quality = 2*(semanticCount+questionCount)+(Number.isInteger(value.score)?1:0);
+        // A score applies to this provider's own complete, validated
+        // assessment. Prefer the best such report to a mixture of findings
+        // from different providers, which cannot substantiate one score.
+        // Prefer coverage of both sections to a longer report with no
+        // findings in one section. Counts reflect only findings already
+        // accepted by each adapter's evidence validation. Do not move
+        // findings between providers: the score remains paired with its
+        // originating assessment, and fewer findings is always valid.
+        const scoredBalance=Math.min(semanticCount,questionCount);
+        const scoredTotal=semanticCount+questionCount;
+        if(validScore && (!bestScored || scoredBalance>bestScored.balance ||
+          (scoredBalance===bestScored.balance && (scoredTotal>bestScored.total || (scoredTotal===bestScored.total && semanticCount>bestScored.semanticCount))))) {
+          bestScored={provider:name,value,balance:scoredBalance,total:scoredTotal,semanticCount};
+        }
         if (!bestPartial || quality > bestPartial.quality) bestPartial = {provider:name,value,quality};
       }
     } catch (error) {
       if (error instanceof Pending) throw error;
-      if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE)$/.test(error.message) ? error.message : 'INVALID_OR_UNAVAILABLE');
+      if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error.message) ? error.message : 'UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
-  }  if (bestScored) return {provider:bestScored.provider,value:bestScored.value}; if (bestPartial) { const semantic=[...collectedSemantic.values()],questions=[...collectedQuestions.values()]; questions.sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)); return {provider:bestPartial.provider,value:{...bestPartial.value,score:(semantic.length!==(bestPartial.value.semantic?.length||0)||questions.length!==(bestPartial.value.questions?.length||0)||semantic.some(item=>!bestPartial.value.semantic?.includes(item))||questions.some(item=>!bestPartial.value.questions?.includes(item)))?null:bestPartial.value.score,semantic:semantic.slice(0,3),semanticTotal:semantic.length,questions:questions.slice(0,3),questionsTotal:questions.length}}; }
+  }
+  if (bestScored) return {provider:bestScored.provider,value:limitFindings(bestScored.value)};
+  if (bestPartial) {
+    const dedupeIssues=items=>{const seen=new Set();return items.filter(item=>{const key=String(item.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key)return true;if(seen.has(key))return false;seen.add(key);return true})};
+    const semantic=dedupeIssues([...collectedSemantic.values()]), questions=dedupeIssues([...collectedQuestions.values()].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
+    // A score belongs to one model's complete assessment. Combining extra
+    // findings from other models changes the displayed evidence, so that
+    // model's score cannot represent the combined report.
+    const combined=semantic.length!==(bestPartial.value.semantic?.length||0)||questions.length!==(bestPartial.value.questions?.length||0)||semantic.some(item=>!bestPartial.value.semantic?.includes(item))||questions.some(item=>!bestPartial.value.questions?.includes(item));
+    // A single provider may have assessed more findings than it returned for
+    // display. Preserve its verified total; mixed-provider totals are only
+    // the distinct findings actually available for the merge.
+    const semanticTotal=!combined&&Number.isInteger(bestPartial.value.semanticTotal)?bestPartial.value.semanticTotal:semantic.length;
+    const questionsTotal=!combined&&Number.isInteger(bestPartial.value.questionsTotal)?bestPartial.value.questionsTotal:questions.length;
+    return {provider:bestPartial.provider,value:{...bestPartial.value,score:combined?null:bestPartial.value.score,semantic:semantic.slice(0,3),semanticTotal,questions:questions.slice(0,3),questionsTotal}};
+  }
   throw new Unavailable('No configured source is available.');
 }
 export const LISTING_ORDER=Object.freeze(['serpapi','brightdata','rainforest']);
 export const AI_ORDER=Object.freeze(['gemini','openrouter','cloudflare']);
+
+// Prefer a complete, evidence-backed assessment, while retaining the best
+// partial result if every available provider returns limited coverage.
+export async function bestAnalysis(order, adapters, input, reserve) {
+  let best=null;
+  for (const name of order) {
+    if (!adapters[name] || !await reserve(name)) continue;
+    try {
+      const value=await adapters[name](input);
+      if (!value) continue;
+      const quality=(Number.isInteger(value.score)?100:0)+(value.semantic?.length||0)+(value.questions?.length||0);
+      if (!best || quality>best.quality) best={provider:name,value,quality};
+      if (Number.isInteger(value.score)) break;
+    } catch (error) {
+      if (error instanceof Pending) throw error;
+      if (!(error instanceof Unavailable)) throw error;
+    }
+  }
+  if (!best) throw new Unavailable('No configured analysis is available.');
+  return {provider:best.provider,value:best.value};
+}
