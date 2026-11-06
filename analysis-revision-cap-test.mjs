@@ -11,7 +11,7 @@ const db={prepare(query){let args=[];return{bind(...v){args=v;return this},async
 const asin='B0TEST1234',email='test@example.com',secret='s'.repeat(40),now=Date.now();
 const coverage={semantic:{assessed:9,applicable:9,unknown:0},questions:{assessed:5,applicable:10,unknown:5},semanticDistinctExcerpts:9,questionDistinctExcerpts:5};
 const store=new AuditStore(db);
-await store.saveCache(asin,{asin,title:'Example product',bullets:['Useful product information for a buyer'],listingCapturedAt:now,analysis:{score:92,analysisRulesVersion:3,analysisRevision:1,scoreMethod:'scoped-v1',scoreCoverage:coverage,semantic:[],questions:[]}},now+60000);
+await store.saveCache(asin,{asin,title:'Example product',bullets:['Useful product information for a buyer'],listingCapturedAt:now,analysis:{score:92,analysisRulesVersion:3,analysisRevision:2,scoreMethod:'scoped-v1',scoreCoverage:coverage,semantic:[],questions:[]}},now+60000);
 let aiCalls=0;
 const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'0',AI:{run:async()=>{aiCalls++;throw Error('must not run')}}};
 const invite=await createLeadInvite(email,secret,now+60000);

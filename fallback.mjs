@@ -9,15 +9,38 @@ export async function firstAvailable(order, adapters, input, reserve) {
   let bestPartial=null, bestScored=null;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
   const collectedSemantic = new Map(), collectedQuestions = new Map();
-  for (const name of order) {
-    const adapter=adapters[name];
-    if (!adapter) continue;
+  // Listing sources stay sequential to avoid spending extra listing credits.
+  // If the preferred AI is incomplete, run its two backups concurrently.
+  let backupTasks = null;
+  const invoke = async name => {
+    if (!adapters[name]) return {skipped:true};
+    if (!await reserve(name)) return {skipped:true};
+    return {value:await adapters[name](input)};
+  };
+  for (let index=0; index<order.length; index++) {
+    let name=order[index], response;
+    if (order === AI_ORDER && index===1) {
+      backupTasks = new Map(order.slice(1).map(backup => [backup,
+        invoke(backup).then(result=>({result}), error=>({error}))]));
+    }
+    if (backupTasks) {
+      // A slow backup must not hold up a complete result from another backup.
+      // If multiple results are ready together, map insertion order preserves
+      // OpenRouter priority. Both promises capture rejections even on an early return.
+      const winner=await Promise.race([...backupTasks].map(([provider,task])=>
+        task.then(outcome=>({provider,outcome}))));
+      name=winner.provider; response=winner.outcome; backupTasks.delete(name);
+    } else {
+      if (!adapters[name]) continue;
+    }
     try {
-      if (!await reserve(name)) {
+      if (!response) response=await invoke(name).then(result=>({result}));
+      if (response.error) throw response.error;
+      if (response.result.skipped) {
         if (order === AI_ORDER) console.info('audit-ai-skipped',name,'ALLOWANCE_UNAVAILABLE');
         continue;
       }
-      let value=await adapter(input);
+      let value=response.result.value;
       if (value != null) {
         if (order !== AI_ORDER) return {provider:name,value};
         if (!Number.isInteger(value.score)||value.score<0||value.score>100) value={...value,score:null};
