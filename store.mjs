@@ -32,6 +32,14 @@ export class AuditStore {
     return !!row;
   }
 
+  // Temporary shared cap for the remaining authorized source tests.
+  async reserveTestSource(provider,providerPeriod,providerCap,testKey,testCap) {
+    if (!['serpapi','brightdata','rainforest'].includes(provider) || !Number.isSafeInteger(providerCap) || providerCap<=0 || !Number.isSafeInteger(testCap) || testCap<=0 || typeof testKey!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(testKey) || typeof providerPeriod!=='string' || !providerPeriod) return false;
+    const globalProvider='test_source_attempts';
+    const result=await this.db.prepare(`WITH counts(provider_used, global_used) AS MATERIALIZED (SELECT COALESCE((SELECT used FROM provider_usage WHERE provider = ? AND period = ?), 0), COALESCE((SELECT used FROM provider_usage WHERE provider = ? AND period = ?), 0)) INSERT INTO provider_usage (provider, period, used) SELECT candidates.provider, candidates.period, 1 FROM (SELECT ? AS provider, ? AS period UNION ALL SELECT ?, ?) AS candidates CROSS JOIN counts WHERE counts.provider_used < ? AND counts.global_used < ? ON CONFLICT(provider, period) DO UPDATE SET used = provider_usage.used + 1 RETURNING provider`).bind(provider,providerPeriod,globalProvider,testKey,provider,providerPeriod,globalProvider,testKey,providerCap,testCap).all();
+    return result?.results?.length===2;
+  }
+
   async cached(asin, now = Date.now()) {
     const row = await this.db.prepare(`SELECT payload FROM listing_cache
       WHERE asin = ? AND marketplace = 'US' AND postal_code = '10001' AND expires_at > ?`)
