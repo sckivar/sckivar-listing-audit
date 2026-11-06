@@ -20,6 +20,18 @@ export class AuditStore {
     return !!row;
   }
 
+  // Reserve once per listing and month while preserving legacy usage.
+  async reserveAudit(asin, period, cap) {
+    if (!/^[A-Z0-9]{10}$/.test(asin) || !/^\d{4}-\d{2}$/.test(period) || !Number.isSafeInteger(cap) || cap <= 0) return false;
+    const row = await this.db.prepare(`INSERT INTO audit_reservations (period, asin)
+      SELECT ?, ? WHERE EXISTS (SELECT 1 FROM audit_reservations WHERE period = ? AND asin = ?)
+        OR ((SELECT COUNT(*) FROM audit_reservations WHERE period = ?) +
+          COALESCE((SELECT used FROM provider_usage WHERE provider = 'audit' AND period = ?), 0)) < ?
+      ON CONFLICT(period, asin) DO UPDATE SET asin = excluded.asin RETURNING asin`)
+      .bind(period, asin, period, asin, period, period, cap).first();
+    return !!row;
+  }
+
   async cached(asin, now = Date.now()) {
     const row = await this.db.prepare(`SELECT payload FROM listing_cache
       WHERE asin = ? AND marketplace = 'US' AND postal_code = '10001' AND expires_at > ?`)
