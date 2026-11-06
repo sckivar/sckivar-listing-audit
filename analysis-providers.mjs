@@ -53,10 +53,13 @@ const check=(out,content)=>{
   const wording=[entry.issue,entry.question||''].join(' ');
   const ratio=/\b(?:ingredient|formula|formulation|recipe|blend)\b.{0,45}\b(?:ratios?|proportions?|percentages?)\b|\b(?:ratios?|proportions?|percentages?)\b.{0,45}\b(?:ingredient|formula|formulation|recipe|blend)\b/i;
   const peanut=/\bpeanuts?\b/i;
+  // Specific safety and ingredient claims need a relevant source anchor;
+  // generic product text alone does not substantiate a peanut or toxin gap.
+  const toxin=/\btox(?:in(?:s)?|ic(?:ity)?)\b/i;
   const presence=/\b(?:do|does|is|are|whether|if)\b.{0,90}\b(?:contain|contains|include|included|free from|free of|present|have|has)\b|\b(?:contain|contains|include|included)\b.{0,60}\bpeanuts?\b/i;
   const crossContact=/\b(?:cross[- ]?(?:contact|contamination)|handling|facilit(?:y|ies)|manufactur(?:ing|ed)\s+(?:equipment|line))\b/i;
   const intl=/\b(?:international(?:ly)?|overseas|foreign|outside (?:the )?(?:us|usa|united states)|other countries)\b/i;
-  if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
+  if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&!peanut.test(contextText))||(toxin.test(wording)&&!toxin.test(contextText))||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
  }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
