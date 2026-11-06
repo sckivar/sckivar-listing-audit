@@ -18,6 +18,7 @@ import {issueLeadInvite} from './invite-issuer.mjs';
 import {verifyAccessAssertion} from './access-verifier.mjs';
 import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
+import {providerAllowance} from './provider-allowance.mjs';
 
 export default {
   async fetch(request, env = {}) {
@@ -106,7 +107,7 @@ export default {
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
     try {
       const store = new AuditStore(env.AUDIT_DB);
-      const caps = {audit:Number(env.AUDIT_MONTHLY_CAP)||0,serpapi:Number(env.SERPAPI_MONTHLY_CAP)||0,brightdata:Number(env.BRIGHTDATA_MONTHLY_CAP)||0,rainforest:Number(env.RAINFOREST_LIFETIME_CAP)||0};
+      const caps = {audit:Number(env.AUDIT_MONTHLY_CAP)||0,serpapi:providerAllowance(env,'serpapi',env.SERPAPI_MONTHLY_CAP),brightdata:providerAllowance(env,'brightdata',env.BRIGHTDATA_MONTHLY_CAP),rainforest:providerAllowance(env,'rainforest',env.RAINFOREST_LIFETIME_CAP)};
       const adapters = {};
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
@@ -120,7 +121,7 @@ export default {
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
       const period=new Date().toISOString().slice(0,7);
-      const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
+      const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
       const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
       const full={...result.data,analysis:{...analysis.value,version:3}};
       if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
