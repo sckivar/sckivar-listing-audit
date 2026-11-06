@@ -27,7 +27,7 @@ const hasAmazonEnhancedMedia = value => {
 };const serpDescription = (data, item) => {
   const parts=[];
   const add = value => { if (typeof value === 'string' && value.trim()) parts.push(value.trim()); };
-  add(item.description);
+  if(Array.isArray(data.item_ingredients)) for(const value of data.item_ingredients) add(value); if(Array.isArray(data.important_information)) for(const section of data.important_information) { if(!section || typeof section!=='object' || typeof section.text!=='string') continue; add(typeof section.title==='string' ? section.title+': '+section.text : section.text); } if(data.item_specifications && typeof data.item_specifications==='object' && !Array.isArray(data.item_specifications)) for(const [label,value] of Object.entries(data.item_specifications)) if(typeof value==='string') add(label+': '+value); add(item.description);
   if (Array.isArray(data.product_description)) for (const section of data.product_description) {
     if (!section || typeof section !== 'object') continue;
     add(section.title); add(section.text);
