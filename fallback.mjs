@@ -5,36 +5,43 @@ export class Pending extends Error {
 }
 export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
-export async function firstAvailable(order, adapters, input, reserve) {
+export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000}={}) {
   let bestPartial=null, bestScored=null;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
   const collectedSemantic = new Map(), collectedQuestions = new Map();
-  // Listing sources stay sequential to avoid spending extra listing credits.
-  // If the preferred AI is incomplete, run its two backups concurrently.
-  let backupTasks = null;
+  // Product sources remain strictly sequential: hedging only applies to AI.
   const invoke = async name => {
-    if (!adapters[name]) return {skipped:true};
-    if (!await reserve(name)) return {skipped:true};
+    if (!adapters[name] || !await reserve(name)) return {skipped:true};
     return {value:await adapters[name](input)};
   };
-  for (let index=0; index<order.length; index++) {
-    let name=order[index], response;
-    if (order === AI_ORDER && index===1) {
-      backupTasks = new Map(order.slice(1).map(backup => [backup,
-        invoke(backup).then(result=>({result}), error=>({error}))]));
+  const settled = name => invoke(name).then(result=>({name,result}), error=>({name,error}));
+  async function* attempts() {
+    if (order !== AI_ORDER) {
+      for (const name of order) yield await settled(name);
+      return;
     }
-    if (backupTasks) {
-      // A slow backup must not hold up a complete result from another backup.
-      // If multiple results are ready together, map insertion order preserves
-      // OpenRouter priority. Both promises capture rejections even on an early return.
-      const winner=await Promise.race([...backupTasks].map(([provider,task])=>
-        task.then(outcome=>({provider,outcome}))));
-      name=winner.provider; response=winner.outcome; backupTasks.delete(name);
-    } else {
-      if (!adapters[name]) continue;
-    }
+    // Give Gemini an initial head start; hedge slow AI only, never listings.
+    const pending=new Map(), primary=order[0];
+    let backupsStarted=false, timer;
+    const start=name=>pending.set(name,settled(name));
+    const startBackups=()=>{if(backupsStarted)return;backupsStarted=true;clearTimeout(timer);for(const name of order.slice(1))start(name)};
+    start(primary);
+    let hedge=new Promise(resolve=>{timer=setTimeout(()=>resolve({hedge:true}),Math.max(0,hedgeMs))});
     try {
-      if (!response) response=await invoke(name).then(result=>({result}));
+      while(pending.size){
+        const contenders=[...pending.values()]; if(!backupsStarted)contenders.push(hedge);
+        const outcome=await Promise.race(contenders);
+        if(outcome.hedge){startBackups();continue;}
+        pending.delete(outcome.name);
+        yield outcome;
+        if(outcome.name===primary&&!backupsStarted)startBackups();
+      }
+    } finally {clearTimeout(timer)}
+  }
+  for await (const outcome of attempts()) {
+    const name=outcome.name;
+    try {
+      const response=outcome;
       if (response.error) throw response.error;
       if (response.result.skipped) {
         if (order === AI_ORDER) console.info('audit-ai-skipped',name,'ALLOWANCE_UNAVAILABLE');
