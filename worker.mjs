@@ -20,6 +20,7 @@ import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
 
 export default {
   async fetch(request, env = {}) {
+    if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {
