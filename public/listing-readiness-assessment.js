@@ -61,7 +61,7 @@ function assess(input){
  // Only a verified category may activate the US non-media rule. A raw or
  // guessed category from a provider is not enough to make a policy claim.
  const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
- const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&eligible&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
+ const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&input.marketplace==='US'&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
  const opportunities=items=>items.filter(x=>x.status==='Opportunity');
  const ranked=items=>opportunities(items).slice(0,5);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;
