@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {openRouter,cloudflareAI} from './analysis-providers.mjs';
+import {Unavailable} from './fallback.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const output={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Specific question ${i}?`,priority:'must',status:'insufficient'}))};
+let body;const fake=async(url,options)=>{body=JSON.parse(options.body);return Response.json({choices:[{message:{content:JSON.stringify(output)}}]})};
+await openRouter('fake',fake)({title:'Example title',email:'private@example.com'});
+assert.equal(body.model,'google/gemma-4-26b-a4b-it:free');assert.equal(body.max_tokens,4096);assert.equal(body.provider.require_parameters,true);assert.deepEqual(body.response_format,{type:'json_object'});assert(!JSON.stringify(body).includes('private@example.com'));
+await assert.rejects(()=>openRouter('fake',async()=>new Response('rate limited',{status:429}))({title:'Example'}),Unavailable);
+await assert.rejects(()=>openRouter('fake',async()=>Response.json({choices:[{message:{content:'malformed'}}]}))({title:'Example'}),Unavailable);
+await cloudflareAI('a'.repeat(32),'fake',fake)({title:'Example'});assert.equal(body.model,'@cf/meta/llama-3.3-70b-instruct-fp8-fast');assert.equal(body.provider,undefined);assert.equal(body.max_tokens,undefined);
+console.log('OpenRouter pinned free-model, error fallback, privacy and Cloudflare isolation checks passed.');
