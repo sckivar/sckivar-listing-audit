@@ -3,8 +3,10 @@ import {claimListingForIp} from './visitor-limit.mjs';
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
-export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, now = Date.now()}) {
+export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, testSourceBudget = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
+  const period = new Date(now).toISOString().slice(0,7);
+  const reserveSource = name => { const providerPeriod=name==='rainforest'?'lifetime':period; const cap=Number(caps?.[name])||0; if(testSourceBudget!==null) {if(!testSourceBudget || typeof store.reserveTestSource!=='function') return false; return store.reserveTestSource(name,providerPeriod,cap,testSourceBudget.key,testSourceBudget.cap);} return store.reserve(name,providerPeriod,cap); };
   if (!await claimListingForIp(request, asin, ipSecret, store)) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
   if (cached) return {source:'cache', data:cached}; const savedSource = await store.cachedSource(asin, now); if (savedSource) return {source:'saved_listing', data:savedSource};
@@ -21,27 +23,26 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
       } catch (error) {
         if (!(error instanceof FailedSnapshot)) throw error;
         if (!await store.claimFailedSnapshot(asin, job.snapshot_id, now)) throw new Pending('Recovery already in progress');
-        let recovered = false;
+        let recovered = false, attempted = false;
         try {
-          const result = await firstAvailable(['rainforest'], adapters, {asin}, name => store.reserve(name, 'lifetime', Number(caps?.[name]) || 0));
+          const result = await firstAvailable(['rainforest'], adapters, {asin}, async name=>{const reserved=await reserveSource(name); attempted=reserved; return reserved;});
           recovered = true; result.value.listingCapturedAt = now;
           await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
           await store.finishJob(asin);
           return {source:result.provider, data:result.value};
         } catch (recoveryError) {
-          await store.setJob(asin, recovered ? 'uncertain' : 'pending', job.snapshot_id, now);
+          await store.setJob(asin, (recovered || attempted) ? 'uncertain' : 'pending', job.snapshot_id, now);
           throw recoveryError;
         }
       }
     }
     throw new Pending('A listing request is already in progress or needs review');
   }
-  const period = new Date(now).toISOString().slice(0,7);
   let providerCompleted = false;
   try {
     if (!await store.reserveAudit(asin, period, Math.min(Number(caps?.audit)||0, 100))) throw new Unavailable('Monthly audit allowance reached');
     const result = await firstAvailable(LISTING_ORDER, adapters, {asin},
-      name => store.reserve(name, name === 'rainforest' ? 'lifetime' : period, Number(caps?.[name]) || 0));
+      reserveSource);
     providerCompleted = true; result.value.listingCapturedAt = now;
     await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
     await store.finishJob(asin);
