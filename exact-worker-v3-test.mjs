@@ -13,7 +13,7 @@ const now=Date.now(),asin='B0TEST1234',email='person@example.com',secret='s'.rep
 const oldCoverage={semantic:{assessed:9,applicable:9,unknown:0},questions:{assessed:5,applicable:10,unknown:5},semanticDistinctExcerpts:9,questionDistinctExcerpts:5};
 // A valid previously cached v3 report predates the corrected assessment
 // revision; it must be regenerated from the saved listing facts.
-await new AuditStore(db).saveCache(asin,{asin,title:'Test product',bullets:facts,listingCapturedAt:now-1000,textComplete:false,analysis:{score:92,analysisRulesVersion:3,analysisRevision:1,scoreMethod:'scoped-v1',scoreCoverage:oldCoverage,semantic:[],questions:[]}},now+60000);
+await new AuditStore(db).saveCache(asin,{asin,title:'Test product',bullets:facts,listingCapturedAt:now-1000,textComplete:false,analysis:{score:92,analysisRulesVersion:3,analysisRevision:2,scoreMethod:'scoped-v1',scoreCoverage:oldCoverage,semantic:[],questions:[]}},now+60000);
 const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const output={semantic:ids.map((id,i)=>i<9?{id,status:'evident',evidence:facts[i]}:{id,status:'not_applicable'}),questions:Array.from({length:10},(_,i)=>({question:`Specific product question ${i}?`,priority:'must',...(i<5?{status:i<2?'evident':'partial',evidence:facts[i],issue:`Clarify product detail number ${i} for buyers.`}:{status:'insufficient'})}))};
 let aiCalls=0;
@@ -24,7 +24,7 @@ response=await worker.fetch(req(asin,'scoped-v1'),env);assert.equal(response.sta
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM provider_usage').get().n,0,'old client cannot reserve any provider');
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM visitor_allowance').get().n,0,'old client is rejected before the visitor claim');
 response=await worker.fetch(req(asin,'rules-v3'),env);assert.equal(response.status,200);
-const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,2);assert.equal(data.analysis.score,85);assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
+const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,3);assert.equal(data.analysis.score,85);assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
 const usage=sql.prepare('SELECT provider FROM provider_usage').all();assert.equal(Array.from(usage,x=>x.provider).join(','),'ai_cloudflare','saved listing requires no listing-provider calls');
 response=await worker.fetch(req(asin,'rules-v3'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
 response=await worker.fetch(req(asin,'scoped-v1'),env);assert.equal(response.status,409);assert.equal(aiCalls,1,'old clients cannot re-run AI on a completed report');
