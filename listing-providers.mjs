@@ -86,11 +86,14 @@ const rainforestBrandStory = plus => {
  return stated===true||positive?true:stated;
 };
 const rainforestGallery = item => { const links=[item.main_image?.link,...(Array.isArray(item.images)?item.images.map(x=>x?.link):[])];const seen=new Set(),out=[];for(const link of links){try{const u=new URL(link);if(u.protocol!=='https:'||!['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(u.hostname)||u.username||u.password||u.port||u.search||u.hash)continue;const name=u.pathname.match(/\/images\/I\/([^/]+)$/)?.[1];if(!name)continue;const id=decodeURIComponent(name).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'');if(!id||seen.has(id))continue;seen.add(id);out.push(u.href);if(out.length===7)break}catch{}}return out;}; export function rainforest(key, fetcher=fetch, timeoutMs=15000) {
-  return async ({asin}) => {
+  return async ({asin, requireAsinMatch=false}) => {
     const url=new URL('https://api.rainforestapi.com/request');
     for (const [k,v] of Object.entries({type:'product',amazon_domain:'amazon.com',asin,customer_zipcode:'10001',include_a_plus_body:'true',api_key:key})) url.searchParams.set(k,v);
     const res=await getResponse(fetcher,url,timeoutMs); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
     if(!data?.request_info?.success) throw new Unavailable(); validate(item,asin);
+    // A supplemental lookup must prove that its returned record is for the
+    // requested ASIN before mixing its fields with the primary source.
+    if(requireAsinMatch && (typeof item.asin!=='string'||item.asin.toUpperCase()!==asin)) throw new Unavailable('Supplement lacks matching ASIN');
     const plus=item.a_plus_content||{};
     return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
   };

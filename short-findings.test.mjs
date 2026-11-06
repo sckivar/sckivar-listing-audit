@@ -26,4 +26,13 @@ soundOut.semantic[5]={id:'capability',status:'partial',evidence:'Includes adjust
 const soundFetch=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(soundOut)}]}}]})});
 const sound=await gemini('test',soundFetch)({title:'Speaker includes adjustable volume control',bullets:[],textComplete:false});
 assert.equal(sound.semantic[0].issue,'Explain how the volume control is adjusted.','Sound volume must not be treated as package quantity');
+const usageOut={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Buyer question ${i}?`,priority:'must',status:'insufficient'}))};
+usageOut.questions[0]={question:'Does it need reapplication on a long hike?',priority:'must',status:'partial',evidence:'Single application lasts all day',issue:'Provide reapplication instructions for extended use.'};
+usageOut.questions[1]={question:'Can the cream be used elsewhere?',priority:'should',status:'partial',evidence:'cream for hiking and backpacking',issue:'Specify if the cream is only for feet or can be used elsewhere.'};
+const usageFetch=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(usageOut)}]}}]})});
+const usage=await gemini('test',usageFetch)(listing);
+assert.equal(usage.questions.length,2);
+assert.match(usage.questions[0].issue,/^If this is not already clear elsewhere on the product page, provide reapplication instructions for extended use\. Clear guidance can help shoppers plan how to use the product during a longer activity\.$/);
+assert.match(usage.questions[1].issue,/^If this is not already clear elsewhere on the product page, specify if the cream is only for feet or can be used elsewhere\. Clear guidance can help shoppers decide whether the product fits where they plan to use it\.$/);
+for(const item of usage.questions)assert.doesNotMatch(item.issue,/\b(?:must reapply|safe for|is missing|cannot use)\b/i);
 console.log('Brief findings gain concern-specific context and incomplete-data conditionals without invented product facts.');
