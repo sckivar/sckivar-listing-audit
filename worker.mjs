@@ -74,10 +74,10 @@ export default {
     }
     const asin = (url.searchParams.get('asin') || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{10}$/.test(asin)) return new Response(JSON.stringify({error:'Enter a valid ASIN.'}), {status:400,headers});
-    if (asin === sample.asin) {
+    const teamTest=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if (asin === sample.asin) {
       if (env.LIVE_AUDIT_ENABLED === 'true') {
         if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
-        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB))) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
+        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest)) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
         catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
       }
       // A missing database, a missing migration or a corrupt row falls back to
@@ -105,7 +105,7 @@ export default {
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET});
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest});
       if (result.data.analysis?.version === 3) return Response.json({data:result.data},{headers});
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
