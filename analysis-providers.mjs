@@ -9,7 +9,7 @@ const check=(out,content)=>{
  // An excerpt must come from one actual listing field. Joining fields first
  // could fabricate a quote spanning the end of one bullet and the next.
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
- for(const entry of [...out.semantic,...out.questions]){
+ const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
   // A captured excerpt cannot establish what the complete page omits. Drop
   // broad omission claims rather than manufacture a finding from partial data.
@@ -31,7 +31,7 @@ const check=(out,content)=>{
  const value=e=>e.status==='evident'?1:e.status==='partial'?0.5:0;
  const ratio=(items,weight)=>items.reduce((s,e)=>s+value(e)*weight(e),0)/items.reduce((s,e)=>s+weight(e),0);
  const score=sc.length>=8&&qc.length>=8&&new Set(sc.map(e=>e.evidence.replace(/\s+/g,' ').trim().toLowerCase())).size>=4&&new Set(qc.map(e=>e.evidence.replace(/\s+/g,' ').trim().toLowerCase())).size>=4?Math.round(50*ratio(sc,e=>semanticWeights[e.id])+50*ratio(qc,e=>e.priority==='must'?2:1)):null;
- return {semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length,score};
+ return {semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length,score,diagnostics:{before,after:{semantic:counts(out.semantic),questions:counts(out.questions)}}};
 };const call=async(fetcher,url,options,timeoutMs=45000)=>{try{const r=await fetcher(url,{...options,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw new Unavailable('HTTP_'+r.status);return await r.json()}catch(e){if(e instanceof Unavailable)throw e;throw new Unavailable(e?.name==='TimeoutError'?'TIMEOUT':'NETWORK_OR_RESPONSE')}};export function gemini(key,fetcher=fetch,timeoutMs=45000){return async listing=>{const c=requestBody(listing);const data=await call(fetcher,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:JSON.stringify(c)}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})},timeoutMs);try{return check(JSON.parse(data.candidates[0].content.parts.map(x=>x.text||'').join('')),c)}catch{throw new Unavailable()}}}
 const chat=(url,key,model,fetcher)=>async listing=>{const c=requestBody(listing);const data=await call(fetcher,url,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},temperature:0.2})});try{return check(JSON.parse(data.choices[0].message.content),c)}catch{throw new Unavailable()}};
 export const openRouter=(key,fetcher=fetch)=>chat('https://openrouter.ai/api/v1/chat/completions',key,'openrouter/free',fetcher);
