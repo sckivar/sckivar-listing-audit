@@ -22,6 +22,18 @@ const check=(out,content)=>{
   }
  }
  for(const entry of [...out.semantic,...out.questions]) if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && (/\b(?:flour|ingredient|formula|formulation|blend)\b.{0,30}\b(?:ratio|proportion|percentages?)\b/i.test(entry.issue) || (/\b(?:serving size|nutrition(?:al)? (?:label|information|facts))\b/i.test(entry.issue) && /\b(?:packs?|packages?)\b/i.test(entry.evidence||'') && !/\b(?:serving|nutrition|calories)\b/i.test(entry.evidence||'')))) entry.status='insufficient';
+ // Cross-check all captured fields before accepting sensitive product claims.
+ const contextText=[content.title,...content.bullets,content.description].join(' ');
+ for(const entry of [...out.semantic,...out.questions]) {
+  if(!['opportunity','partial'].includes(entry.status)||typeof entry.issue!=='string') continue;
+  const wording=[entry.issue,entry.question||''].join(' ');
+  const ratio=/\b(?:ingredient|formula|formulation|recipe|blend)\b.{0,45}\b(?:ratios?|proportions?|percentages?)\b|\b(?:ratios?|proportions?|percentages?)\b.{0,45}\b(?:ingredient|formula|formulation|recipe|blend)\b/i;
+  const peanut=/\bpeanuts?\b/i;
+  const presence=/\b(?:do|does|is|are|whether|if)\b.{0,90}\b(?:contain|contains|include|included|free from|free of|present|have|has)\b|\b(?:contain|contains|include|included)\b.{0,60}\bpeanuts?\b/i;
+  const crossContact=/\b(?:cross[- ]?(?:contact|contamination)|handling|facilit(?:y|ies)|manufactur(?:ing|ed)\s+(?:equipment|line))\b/i;
+  const intl=/\b(?:international(?:ly)?|overseas|foreign|outside (?:the )?(?:us|usa|united states)|other countries)\b/i;
+  if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
+ }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const semantic=out.semantic.filter(x=>['opportunity','partial'].includes(x.status)),questions=out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1));
  // Exclude unknown and inapplicable checks. A score is withheld when too
