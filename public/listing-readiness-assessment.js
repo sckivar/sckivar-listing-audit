@@ -64,7 +64,7 @@ function assess(input){
  const plusPresent=contradictory?null:input.aPlus;
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
  const imageOpportunity=count===null||count>=7?null:input.imageCountComplete===true?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:count>0?`${count} product ${count===1?'image was':'images were'} found in the available listing data. More images could answer buyer questions.`:null;
- const visual={images:imageOpportunity,brandStory:input.brandStory===false?'Brand Story missing':null,aPlus:plusType==='premium'?'Stronger Premium A+ content can make your product benefits easier to understand.':plusType==='basic'?upgrade:plusPresent===false?'Adding A+ Content can help shoppers understand your product’s benefits.':null,video:videoCount===0?'Listing video missing':null};
+ const visual={images:imageOpportunity,brandStory:input.brandStory===false?'Brand Story missing':null,aPlus:plusType==='premium'?'Stronger Premium A+ content can make your product benefits easier to understand.':plusType==='basic'?upgrade:plusPresent===false?'Adding A+ Content can help shoppers understand your product’s benefits.':plusPresent===true?'More benefit-led visuals and modules could help shoppers understand your product more clearly.':null,video:videoCount===0?'Listing video missing':null};
  // Only a verified category may activate the US non-media rule. A raw or
  // guessed category from a provider is not enough to make a policy claim.
  const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
