@@ -7,14 +7,14 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   if (!await claimListingForIp(request, asin, ipSecret, store)) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
-  if (cached) return {source:'cache', data:cached};
+  if (cached) return {source:'cache', data:cached}; const savedSource = await store.cachedSource(asin, now); if (savedSource) return {source:'saved_listing', data:savedSource};
   if (!await store.beginJob(asin, now)) {
     const job = await store.job(asin);
     if (job?.state === 'pending' && job.snapshot_id && adapters.brightdataResume) {
       // Only retrieve an existing snapshot; this path never reserves or starts
       // another collection. Any error leaves the existing job in place.
       try {
-        const data = await adapters.brightdataResume({asin, snapshotId:job.snapshot_id});
+        const data = {...await adapters.brightdataResume({asin, snapshotId:job.snapshot_id}), listingCapturedAt:now};
       await store.saveCache(asin, data, now + 24 * 60 * 60 * 1000);
       await store.finishJob(asin);
       return {source:'brightdata', data};
@@ -24,7 +24,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
         let recovered = false;
         try {
           const result = await firstAvailable(['rainforest'], adapters, {asin}, name => store.reserve(name, 'lifetime', Number(caps?.[name]) || 0));
-          recovered = true;
+          recovered = true; result.value.listingCapturedAt = now;
           await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
           await store.finishJob(asin);
           return {source:result.provider, data:result.value};
@@ -42,7 +42,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     if (!await store.reserve('audit', period, Math.min(Number(caps?.audit)||0, 100))) throw new Unavailable('Monthly audit allowance reached');
     const result = await firstAvailable(LISTING_ORDER, adapters, {asin},
       name => store.reserve(name, name === 'rainforest' ? 'lifetime' : period, Number(caps?.[name]) || 0));
-    providerCompleted = true;
+    providerCompleted = true; result.value.listingCapturedAt = now;
     await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
     await store.finishJob(asin);
     return {source:result.provider, data:result.value};
