@@ -2,20 +2,20 @@
 const hosts=new Set(['m.media-amazon.com','images-na.ssl-images-amazon.com']);
 export async function loadGallery(urls,fetcher=fetch){
  const selected=[];
- for(const raw of Array.isArray(urls)?urls.slice(0,7):[]){
+ for(const [sourceIndex,raw] of (Array.isArray(urls)?urls.slice(0,7):[]).entries()){
   try{const u=new URL(raw);if(u.protocol!=='https:'||!hosts.has(u.hostname)||u.port||u.username||u.password||u.search||u.hash||!/^\/images\/I\/[^/]+$/.test(u.pathname))continue;
    const res=await fetcher(u.href,{redirect:'error',signal:AbortSignal.timeout(10000)});if(!res.ok)continue;
    const type=(res.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!['image/jpeg','image/png','image/webp'].includes(type))continue;
    const length=Number(res.headers.get('content-length'));if(length>1048576)continue;
    const stream=res.body?.getReader();if(!stream)continue;let n=0,parts=[];try{while(true){const {done,value}=await stream.read();if(done)break;n+=value.byteLength;if(n>1048576){await stream.cancel();parts=[];break}parts.push(value)}}finally{stream.releaseLock()}
-   if(!parts.length)continue;const bytes=new Uint8Array(n);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length}selected.push({url:u.href,mime:type,bytes});
+   if(!parts.length)continue;const bytes=new Uint8Array(n);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length}selected.push({url:u.href,mime:type,bytes,sourceIndex});
   }catch{}
  }return selected;
 }
 export function validateVisualResult(value,index){
  if(!Number.isInteger(index)||index<0||index>6||!Array.isArray(value?.opportunities))throw Error('Invalid visual response');
  return value.opportunities.slice(0,3).filter(x=>typeof x?.observation==='string'&&x.observation.trim().length>=12&&x.observation.length<=240&&typeof x?.opportunity==='string'&&x.opportunity.trim().length>=12&&x.opportunity.length<=240&&!/[<>]/.test(x.observation+x.opportunity)).map(x=>({imageIndex:index,observation:x.observation.trim(),opportunity:x.opportunity.trim()}));
-}export async function assessGallery({urls,binding,reserve,fetcher=fetch}){ if(!binding||typeof reserve!=='function'||!Array.isArray(urls)||!urls.length)return []; const images=await loadGallery(urls,fetcher),results=[]; for(let i=0;i<images.length;i++){if(!await reserve())break;try{results.push(...await inspectImage(binding,images[i],i))}catch{}} return results.slice(0,7); }
+}export async function assessGallery({urls,binding,reserve,fetcher=fetch}){ if(!binding||typeof reserve!=='function'||!Array.isArray(urls)||!urls.length)return []; const images=await loadGallery(urls,fetcher),results=[]; for(let i=0;i<images.length;i++){if(!await reserve())break;try{results.push(...await inspectImage(binding,images[i],images[i].sourceIndex))}catch{}} return results.slice(0,7); }
 
 export async function inspectImage(binding,image,index,timeoutMs=30000){
  if(!binding||!(image?.bytes instanceof Uint8Array)||image.bytes.length<1||image.bytes.length>1048576||!['image/jpeg','image/png','image/webp'].includes(image.mime))throw Error('Invalid image');
