@@ -1,5 +1,6 @@
 import {firstAvailable, LISTING_ORDER, Pending, Unavailable, FailedSnapshot} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
+import {hasCompletedAnalysis} from './report-compat.mjs';
 
 // Require useful listing text before spending AI calls on a new source result.
 const hasAssessableText = data => {
@@ -7,7 +8,7 @@ const hasAssessableText = data => {
   const meaningful = text => typeof text === 'string' && text.trim().length >= 12 && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 10;
   return (Array.isArray(data.bullets) && data.bullets.some(meaningful)) || meaningful(data.description);
 };
-const hasCompletedAnalysis = data => data?.analysis?.version === 3 && Number.isInteger(data.analysis.score) && data.analysis.score >= 0 && data.analysis.score <= 100 && Array.isArray(data.analysis.semantic) && Array.isArray(data.analysis.questions);
+
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
@@ -17,7 +18,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   const reserveSource = name => { const providerPeriod=name==='rainforest'?'lifetime':period; const cap=Number(caps?.[name])||0; if(testSourceBudget!==null) {if(!testSourceBudget || typeof store.reserveTestSource!=='function') return false; return store.reserveTestSource(name,providerPeriod,cap,testSourceBudget.key,testSourceBudget.cap);} return store.reserve(name,providerPeriod,cap); };
   if (!await claimListingForIp(request, asin, ipSecret, store, teamTest)) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
-  if (cached && (hasCompletedAnalysis(cached) || hasAssessableText(cached))) return {source:'cache', data:cached};
+  if (cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached))) return {source:'cache', data:cached};
   const savedSource = await store.cachedSource(asin, now);
   if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:savedSource};
   const validatedAdapters = {...adapters};

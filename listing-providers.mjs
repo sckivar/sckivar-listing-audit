@@ -88,12 +88,11 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
 // stop on pending; the caller must persist and resume the job before enabling.
 const brightItem = (data, asin) => {
   const item=Array.isArray(data)?data[0]:data; validate(item,asin);
-  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});
-};
-export function brightData(key, fetcher=fetch) {
+  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});};
+export function brightData(key, fetcher=fetch, timeoutMs=65000) {
   return async ({asin}) => {
     let res;
-    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1}),signal:AbortSignal.timeout(15000)}); }
+    try { res=await fetcher('https://api.brightdata.com/datasets/v3/scrape?dataset_id=gd_l7q7dkf244hwjntr0&notify=false&include_errors=true',{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({input:[{url:`https://www.amazon.com/dp/${asin}`,zipcode:'10001'}],limit_per_input:1}),signal:AbortSignal.timeout(timeoutMs)}); }
     catch { throw new Pending('Dispatch outcome unknown; do not retry automatically'); }
     if(res.status===202) {
       let data; try { data=await res.json(); } catch { throw new Pending('Accepted job has no readable snapshot ID'); }
@@ -123,6 +122,6 @@ export function brightDataResult(key, fetcher=fetch) {
     if(progress.status==='failed') throw new FailedSnapshot('Snapshot failed');
     if(progress.status!=='ready') throw new Pending('Snapshot is still processing',snapshotId);
     try { const res=await fetcher(base+'snapshot/'+encodeURIComponent(snapshotId)+'?format=json',{headers,signal:AbortSignal.timeout(15000)}); if(!res.ok)throw Error(); return brightItem(await res.json(),asin); }
-    catch { throw new Pending('Snapshot result unavailable',snapshotId); }
+    catch (error) { if (error instanceof Unavailable) throw new FailedSnapshot('Snapshot does not contain the requested listing'); throw new Pending('Snapshot result unavailable',snapshotId); }
   };
 }
