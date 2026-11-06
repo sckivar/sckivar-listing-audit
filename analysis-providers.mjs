@@ -16,7 +16,7 @@ const check=(out,content)=>{
   if(!content.textComplete && ['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && /(?:\b(?:listing|product page|page)\b.{0,50}\b(?:does not|doesn't|doesn’t|fails to|lacks?|omits?|only (?:shows|says|highlights|mentions|covers))\b|\b(?:missing|absent|not (?:mentioned|included|addressed|specified|shown|covered))\b.{0,40}\b(?:listing|product page|page)\b)/i.test(entry.issue)) {
    entry.status='insufficient';
   }
-  if(['opportunity','partial','evident'].includes(entry.status)){
+  if(!content.textComplete && ['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && /\b(?:provide|add|include|supply)\s+(?:a\s+|the\s+)?(?:complete|full|entire)\s+(?:ingredient|ingredients|nutrition|nutritional)\b/i.test(entry.issue)) entry.status='insufficient'; if(['opportunity','partial','evident'].includes(entry.status)){
    if(typeof entry.evidence!=='string'||entry.evidence.trim().length<(entry.status==='evident'?3:12)||!excerpts.some(s=>s.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))) { entry.status='insufficient'; continue; }
    if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue))) { entry.status='insufficient'; continue; }
   }
