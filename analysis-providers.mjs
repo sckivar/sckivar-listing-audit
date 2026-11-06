@@ -18,7 +18,7 @@ const check=(out,content)=>{
   }
   if(!content.textComplete && ['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string' && /\b(?:provide|add|include|supply)\s+(?:a\s+|the\s+)?(?:complete|full|entire)\s+(?:ingredient|ingredients|nutrition|nutritional)\b/i.test(entry.issue)) entry.status='insufficient'; if(['opportunity','partial','evident'].includes(entry.status)){
    if(typeof entry.evidence!=='string'||entry.evidence.trim().length<(entry.status==='evident'?3:12)||!excerpts.some(s=>s.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))) { entry.status='insufficient'; continue; }
-   if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue))) { entry.status='insufficient'; continue; }
+   if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue))) { entry.status='insufficient'; continue; } if(['opportunity','partial'].includes(entry.status) && /\b(?:clarify|assess|review|improve|explain)\s+(?:the\s+)?(?:complementary products|semantic (?:mapping|relationships?)|buyer intent|target audience)\s+(?:in|for|so|to)\b/i.test(entry.issue)) { entry.status='insufficient'; continue; }
   }
  }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
