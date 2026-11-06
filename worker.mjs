@@ -129,7 +129,7 @@ export default {
       return compatibleResponse(full,request.headers.get('x-audit-report-version'),headers);
       } finally { await store.finishJob(analysisJob); }
     } catch(error) {
-      if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
+      if (error instanceof Pending || error?.message==='Source changed during analysis' || error?.message==='Newer source already saved') return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
       if (error?.message === 'Listing allowance reached') return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers});
       return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
     }
