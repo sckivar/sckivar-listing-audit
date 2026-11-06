@@ -28,7 +28,7 @@ for(const result of [await model(qOnly)(data),await model(sOnly)(data)]) assert.
 let backupCalls=0;const fallback=await firstAvailable(AI_ORDER,{gemini:async()=>model(qOnly)(data),openrouter:async()=>{backupCalls++;return {score:67,semantic:[{id:'timing'}],questions:[{question:'How long?'}]}}},data,async()=>true);
 assert.equal(backupCalls,1);assert.equal(fallback.provider,'openrouter','incomplete primary triggers a valid backup');
 let calls=0;const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'1',AI:{run:async()=>{calls++;return {response:JSON.stringify(full)}}}};
-const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':token,'x-audit-report-version':'rules-v3'}});
+const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':token,'x-audit-report-version':'rules-v4'}});
 const response=await worker.fetch(request,env);assert.equal(response.status,503,'empty all-evident partial report fails closed');assert.equal(calls,1);
 const cached=await new AuditStore(db).cached(asin);assert.deepEqual(cached.analysis,bad,'failed refresh must not overwrite prior cache');
 assert.deepEqual(sql.prepare('SELECT provider FROM provider_usage').all().map(x=>x.provider),['ai_cloudflare'],'no listing search during saved-source refresh');
