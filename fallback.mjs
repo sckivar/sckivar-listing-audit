@@ -19,7 +19,7 @@ export async function firstAvailable(order, adapters, input, reserve) {  let bes
       if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE)$/.test(error.message) ? error.message : 'INVALID_OR_UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
-  }  if (bestPartial) { const semantic=[...collectedSemantic.values()],questions=[...collectedQuestions.values()]; questions.sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)); return {provider:bestPartial.provider,value:{...bestPartial.value,score:(semantic.length>(bestPartial.value.semantic?.length||0)||questions.length>(bestPartial.value.questions?.length||0))?null:bestPartial.value.score,semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length}}; }
+  }  if (bestPartial) { const semantic=[...collectedSemantic.values()],questions=[...collectedQuestions.values()]; questions.sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)); return {provider:bestPartial.provider,value:{...bestPartial.value,score:(semantic.length!==(bestPartial.value.semantic?.length||0)||questions.length!==(bestPartial.value.questions?.length||0)||semantic.some(item=>!bestPartial.value.semantic?.includes(item))||questions.some(item=>!bestPartial.value.questions?.includes(item)))?null:bestPartial.value.score,semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length}}; }
   throw new Unavailable('No configured source is available.');
 }
 export const LISTING_ORDER=Object.freeze(['serpapi','brightdata','rainforest']);
