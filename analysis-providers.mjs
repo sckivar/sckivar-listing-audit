@@ -17,7 +17,7 @@ const check=(out,content)=>{
    entry.status='insufficient';
   }
   if(['opportunity','partial','evident'].includes(entry.status)){
-   if(typeof entry.evidence!=='string'||entry.evidence.trim().length<12||!excerpts.some(s=>s.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))) { entry.status='insufficient'; continue; }
+   if(typeof entry.evidence!=='string'||entry.evidence.trim().length<(entry.status==='evident'?3:12)||!excerpts.some(s=>s.includes(entry.evidence.replace(/\s+/g,' ').trim().toLowerCase()))) { entry.status='insufficient'; continue; }
    if(['opportunity','partial'].includes(entry.status)&&(typeof entry.issue!=='string'||entry.issue.trim().length<10||entry.issue.length>240||/[<>]/.test(entry.issue))) { entry.status='insufficient'; continue; }
   }
  }
