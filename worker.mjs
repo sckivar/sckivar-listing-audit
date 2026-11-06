@@ -17,7 +17,6 @@ import {deliverAuditAlert} from './audit-alert-delivery.mjs';
 import {issueLeadInvite} from './invite-issuer.mjs';
 import {verifyAccessAssertion} from './access-verifier.mjs';
 import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
-import {recordCompletedReport} from './report-grants.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
 
 export default {
@@ -52,7 +51,7 @@ export default {
     }
     if(url.pathname==='/api/detailed-audit') {
       if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
-      const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,reportSecret:env.AUDIT_IP_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
+      const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
       if(response.status===202){
         const {eventId}=await response.clone().json();
         const delivery=await new DetailedAuditQueue(env.AUDIT_DB).process(eventId,apolloAdapter(env.APOLLO_KEY));
@@ -78,13 +77,6 @@ export default {
     }
     const asin = (url.searchParams.get('asin') || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{10}$/.test(asin)) return new Response(JSON.stringify({error:'Enter a valid ASIN.'}), {status:400,headers});
-    const deliverReport=async response=>{
-      if(response.status!==200 || env.LIVE_AUDIT_ENABLED!=='true')return response;
-      try {
-        if(!await recordCompletedReport(env.AUDIT_DB,env.AUDIT_IP_SECRET,request.headers.get('x-audit-email'),asin))throw Error();
-        return response;
-      } catch {return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers})}
-    };
     const teamTest=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if (asin === sample.asin) {
       if (env.LIVE_AUDIT_ENABLED === 'true') {
         if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
@@ -104,7 +96,7 @@ export default {
               fixture.source_postal_code === null) saved = fixture;
         } catch { /* fall back to the embedded fixture */ }
       }
-      return deliverReport(Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers}));
+      return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});
     }
     // Old open tabs cannot render version-3 analyses. Reject before any
     // source or AI reservation, so a refresh never consumes provider quota.
@@ -120,12 +112,12 @@ export default {
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,testSourceBudget:sourceTestBudget(env)});
-      if (hasCompletedAnalysis(result.data.analysis)) return deliverReport(compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers));
+      if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
       try {
       const cachedAfterLock=await store.cached(asin);
-      if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return deliverReport(compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers));
+      if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
       const period=new Date().toISOString().slice(0,7);
       const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
@@ -133,7 +125,7 @@ export default {
       const full={...result.data,analysis:{...analysis.value,version:3}};
       if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
       await store.saveCache(asin,full,Date.now()+24*60*60*1000);
-      return deliverReport(compatibleResponse(full,request.headers.get('x-audit-report-version'),headers));
+      return compatibleResponse(full,request.headers.get('x-audit-report-version'),headers);
       } finally { await store.finishJob(analysisJob); }
     } catch(error) {
       if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
