@@ -1,6 +1,6 @@
 // Increment when the server assessment rules change without changing the
 // report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 3;
+export const ANALYSIS_REVISION = 5;
 // Validate score coverage before returning a customer report.
 export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
@@ -9,12 +9,18 @@ export const validCoverage = coverage => {
   return Boolean(group(coverage.semantic,11,8)&&group(coverage.questions,10,5)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed));
 };
 export function hasCompletedAnalysis(analysis) {
-  return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=100&&analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&analysis.scoreMethod==='scoped-v1'&&validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions);
+  return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=80&&
+    Number.isInteger(analysis.textScore)&&analysis.textScore>=0&&analysis.textScore<=100&&
+    analysis.score===Math.round(analysis.textScore*0.8)&&
+    (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
+    analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&analysis.scoreMethod==='preliminary-80-v1'&&
+    validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
+    analysis.semantic.length>0&&analysis.questions.length>0;
 }
 export function compatibleReport(data, version) {
   const analysis=data?.analysis;
   if(!hasCompletedAnalysis(analysis)) return {ok:false,status:503,error:'The report could not be verified. Please try again later.'};
-  if(version!=='rules-v3') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
+  if(version!=='rules-v4') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
   return {ok:true,data};
 }
 export function compatibleResponse(data,version,headers) {

@@ -99,9 +99,9 @@ export default {
       }
       return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});
     }
-    // Old open tabs cannot render version-3 analyses. Reject before any
+    // Old open tabs cannot render the revised score format. Reject before any
     // source or AI reservation, so a refresh never consumes provider quota.
-    if (request.headers.get('x-audit-report-version')!=='rules-v3') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
+    if (request.headers.get('x-audit-report-version')!=='rules-v4') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
