@@ -25,9 +25,11 @@ const concernKey=entry=>{
 const explainBrief=(entry,content)=>{
  if(typeof entry?.issue!=='string')return entry;
  const t=[entry.issue,entry.question||''].join(' '), key=concernKey(entry);
- const rationale=key==='duration'?'A more specific timeframe can help shoppers decide whether it fits their planned activity.':key==='amount'?'Clear quantity information helps shoppers compare options and decide how much they need.':key==='sensitive-skin'?'Clearer guidance can help shoppers with sensitive skin decide whether the product suits their needs.':/\b(?:differentiat|distinguish)\w*\b/i.test(t)?'A clearer explanation can help shoppers understand how that claim relates to their intended use.':null;
+ const reapplication=/\bre[- ]?appl(?:y|ies|ied|ying|ication|ications)\b/i.test(t);
+ const useAreas=key!=='sensitive-skin'&&/\b(?:feet|foot|skin|face|body|hands?|legs?|arms?|scalp|lips?)\b/i.test(t)&&/\b(?:elsewhere|other areas|other parts|where|which areas|used (?:on|elsewhere)|appl(?:y|ied|ication)|suitable)\b/i.test(t);
+ const rationale=reapplication?'Clear guidance can help shoppers plan how to use the product during a longer activity.':useAreas?'Clear guidance can help shoppers decide whether the product fits where they plan to use it.':key==='duration'?'A more specific timeframe can help shoppers decide whether it fits their planned activity.':key==='amount'?'Clear quantity information helps shoppers compare options and decide how much they need.':key==='sensitive-skin'?'Clearer guidance can help shoppers with sensitive skin decide whether the product suits their needs.':/\b(?:differentiat|distinguish)\w*\b/i.test(t)?'A clearer explanation can help shoppers understand how that claim relates to their intended use.':null;
  let issue=entry.issue.trim();
- if(!content.textComplete&&key==='amount'&&/^(?:specify|clarify|add|provide|include)\b/i.test(issue))issue='If this is not already clear elsewhere on the product page, '+issue[0].toLowerCase()+issue.slice(1);
+ if(!content.textComplete&&(key==='amount'||reapplication||useAreas)&&/^(?:specify|clarify|add|provide|include)\b/i.test(issue))issue='If this is not already clear elsewhere on the product page, '+issue[0].toLowerCase()+issue.slice(1);
  if(issue.split(/\s+/).length<25&&rationale&&issue.length+rationale.length+1<=500)issue+=' '+rationale;
  return {...entry,issue};
 };

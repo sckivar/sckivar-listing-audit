@@ -2,25 +2,82 @@ import {firstAvailable, LISTING_ORDER, Pending, Unavailable, FailedSnapshot} fro
 import {claimListingForIp} from './visitor-limit.mjs';
 import {hasCompletedAnalysis} from './report-compat.mjs';
 
-// Require useful listing text before spending AI calls on a new source result.
+// A title by itself cannot support a personalized text assessment. Require at
+// least one substantive bullet or description from the same listing. This is
+// a data-availability check, not a claim that omitted content is missing from
+// the real Amazon page.
 const hasAssessableText = data => {
   if (typeof data?.title !== 'string' || !data.title.trim()) return false;
-  const meaningful = text => typeof text === 'string' && text.trim().length >= 12 && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 10;
+  const meaningful = text => typeof text === 'string' && text.trim().length >= 12 &&
+    (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 10;
   return (Array.isArray(data.bullets) && data.bullets.some(meaningful)) || meaningful(data.description);
 };
 
+// Call only while the primary ASIN job lock is held. The primary lookup is
+// already reserved and will be cached whether the supplement succeeds or
+// fails, so a reload cannot dispatch a second Rainforest request. The source
+// reservation remains consumed even on timeout or unreadable output.
+const mayTryCreative=(data,now)=>!data.creativeSupplement || (data.creativeSupplement.status==='not_reserved' && Number.isSafeInteger(data.creativeSupplement.retryAfter) && data.creativeSupplement.retryAfter<=now);
+const supplementCreative = async (data, asin, adapters, reserveSource, now) => {
+  // A missing Brand Story flag alone must not trigger another lookup; when
+  // A+ is unknown, a single supplement may also provide Brand Story for free.
+  if (data.aPlus != null || !mayTryCreative(data,now) || typeof adapters.rainforest !== 'function') return data;
+  let reserved = false;
+  try {
+    reserved = await reserveSource('rainforest');
+    if (!reserved) return {...data, creativeSupplement:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
+    const extra = await adapters.rainforest({asin,requireAsinMatch:true});
+    if (!extra || extra.asin !== asin) throw new Unavailable('Supplement ASIN mismatch');
+    // Only explicitly mapped boolean source observations are used. A
+    // contradiction is unknown, never silently declared present or missing.
+    const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
+    return {...data,
+      aPlus:combine(data.aPlus,extra.aPlus),
+      brandStory:combine(data.brandStory,extra.brandStory),
+      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,aPlus:extra.aPlus,brandStory:extra.brandStory}};
+  } catch {
+    return {...data,creativeSupplement:reserved?{provider:'rainforest',status:'unavailable'}:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
+  }
+};
+
+// Previously captured listings can gain creative fields without another
+// listing lookup. Preserve expiry and any concurrent analysis update.
+const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
+  if(data.aPlus!=null || !mayTryCreative(data,now) || typeof adapters.rainforest!=='function' || typeof store.mergeCreative!=='function') return data;
+  const lock='creative:'+asin;
+  if(!await store.beginJob(lock,now)) return data;
+  try {
+    const latest=await store.cached(asin,now) || (typeof store.cachedSource==='function'?await store.cachedSource(asin,now):null);
+    if(!latest || latest.listingCapturedAt!==data.listingCapturedAt || latest.aPlus!=null || !mayTryCreative(latest,now)) return data;
+    const extra=await supplementCreative(latest,asin,adapters,reserveSource,now);
+    if(!extra.creativeSupplement) return data;
+    const merged=await store.mergeCreative(asin,data.listingCapturedAt,extra,now);
+    if(!merged) return data;
+    return {...data,aPlus:merged.aPlus,brandStory:merged.brandStory,creativeSupplement:merged.creativeSupplement};
+  } finally { await store.finishJob(lock); }
+};
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
 export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, testSourceBudget = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
-  const reserveSource = name => { const providerPeriod=name==='rainforest'?'lifetime':period; const cap=Number(caps?.[name])||0; if(testSourceBudget!==null) {if(!testSourceBudget || typeof store.reserveTestSource!=='function') return false; return store.reserveTestSource(name,providerPeriod,cap,testSourceBudget.key,testSourceBudget.cap);} return store.reserve(name,providerPeriod,cap); };
+  const reserveSource = name => {
+    const providerPeriod = name === 'rainforest' ? 'lifetime' : period;
+    const providerCap = Number(caps?.[name]) || 0;
+    if (testSourceBudget !== null) {
+      if (!testSourceBudget || typeof store.reserveTestSource !== 'function') return false;
+      return store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap);
+    }
+    return store.reserve(name, providerPeriod, providerCap);
+  };
   if (!await claimListingForIp(request, asin, ipSecret, store, teamTest)) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
-  if (cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached))) return {source:'cache', data:cached};
-  const savedSource = await store.cachedSource(asin, now);
-  if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:savedSource};
+  // Preserve only a validated completed report even if its source is sparse;
+  // a legacy score alone must not prevent a search for assessable text.
+  if (cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached))) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
+  const savedSource = typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
+  if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:await supplementCached(savedSource,asin,store,adapters,reserveSource,now)};
   const validatedAdapters = {...adapters};
   for (const name of LISTING_ORDER) {
     if (typeof adapters[name] !== 'function') continue;
@@ -32,26 +89,34 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   }
   if (!await store.beginJob(asin, now)) {
     const job = await store.job(asin);
+    // An unknown dispatch outcome has no snapshot to poll. Stop the client
+    // promptly instead of reporting progress for two minutes; retain the lock
+    // so a retry cannot consume another provider request.
+    if (job?.state === 'uncertain') throw new Unavailable('Listing dispatch needs review');
     if (job?.state === 'pending' && job.snapshot_id && adapters.brightdataResume) {
       // Only retrieve an existing snapshot; this path never reserves or starts
       // another collection. Any error leaves the existing job in place.
       try {
         const data = {...await adapters.brightdataResume({asin, snapshotId:job.snapshot_id}), listingCapturedAt:now};
-      if (!hasAssessableText(data)) throw new FailedSnapshot('Snapshot returned insufficient listing text');
-      await store.saveCache(asin, data, now + 24 * 60 * 60 * 1000);
-      await store.finishJob(asin);
-      return {source:'brightdata', data};
+        if (!hasAssessableText(data)) throw new FailedSnapshot('Snapshot returned insufficient listing text');
+        await store.saveCache(asin, data, now + 24 * 60 * 60 * 1000);
+        await store.finishJob(asin);
+        return {source:'brightdata', data};
       } catch (error) {
         if (!(error instanceof FailedSnapshot)) throw error;
         if (!await store.claimFailedSnapshot(asin, job.snapshot_id, now)) throw new Pending('Recovery already in progress');
-        let recovered = false, attempted = false;
+        let recovered = false;
+        let attempted = false;
         try {
-          const result = await firstAvailable(['rainforest'], validatedAdapters, {asin}, async name=>{const reserved=await reserveSource(name); attempted=reserved; return reserved;});
-          recovered = true; result.value.listingCapturedAt = now;
+          const result = await firstAvailable(['rainforest'], validatedAdapters, {asin}, async name => { const reserved = await reserveSource(name); attempted = reserved; return reserved; });
+          recovered = true;
+          result.value.listingCapturedAt = now;
           await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
           await store.finishJob(asin);
           return {source:result.provider, data:result.value};
         } catch (recoveryError) {
+          // Retain the failed snapshot so a later free allowance can retry
+          // recovery without redispatching Bright Data or consuming audit quota.
           await store.setJob(asin, (recovered || attempted) ? 'uncertain' : 'pending', job.snapshot_id, now);
           throw recoveryError;
         }
@@ -62,9 +127,11 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   let providerCompleted = false;
   try {
     if (!await store.reserveAudit(asin, period, Math.min(Number(caps?.audit)||0, 100))) throw new Unavailable('Monthly audit allowance reached');
-    const result = await firstAvailable(LISTING_ORDER, validatedAdapters, {asin},
-      reserveSource);
-    providerCompleted = true; result.value.listingCapturedAt = now;
+    const result = await firstAvailable(LISTING_ORDER, validatedAdapters, {asin}, reserveSource);
+    providerCompleted = true;
+    result.value.listingCapturedAt = now;
+    result.value.listingSource = result.provider;
+    if (result.provider === 'serpapi') result.value = await supplementCreative(result.value,asin,adapters,reserveSource,now);
     await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
     await store.finishJob(asin);
     return {source:result.provider, data:result.value};
