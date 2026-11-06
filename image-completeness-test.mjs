@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {serpApi,rainforest,brightData} from './listing-providers.mjs';
+import './public/listing-readiness-assessment.js';
+const asin='B000000001', link='https://m.media-amazon.com/images/I/MAIN.jpg';
+const serp=await serpApi('x',async()=>Response.json({product_results:{asin,title:'Test',thumbnails:[link]}}))({asin});
+assert.equal(serp.imageCount,1); assert.equal(serp.imageCountComplete,false);
+assert.equal(globalThis.SckivarAssessment.assess(serp).visual.images,null);
+const prod={asin,title:'Test',main_image:{link},images:[],images_count:0};
+const rain=await rainforest('x',async()=>Response.json({request_info:{success:true},product:prod}))({asin});
+assert.equal(rain.imageCountComplete,false); assert.equal(rain.imageCount,1);
+assert.equal(globalThis.SckivarAssessment.assess(rain).visual.images,null,'consistent subset is not proof of complete gallery');
+const verified={...rain,imageCountComplete:true};
+assert.match(globalThis.SckivarAssessment.assess(verified).visual.images,/6 more images missing/,'only verified complete galleries can assert a shortfall');
+const incomplete=await rainforest('x',async()=>Response.json({request_info:{success:true},product:{...prod,images_count:3}}))({asin});
+assert.equal(incomplete.imageCountComplete,false); assert.equal(globalThis.SckivarAssessment.assess(incomplete).visual.images,null);
+const old={title:'Old cache',imageCount:4}; assert.equal(globalThis.SckivarAssessment.assess(old).visual.images,null);
+console.log('Consistent but unverified galleries and legacy cache do not assert missing images; independently verified galleries can.');
