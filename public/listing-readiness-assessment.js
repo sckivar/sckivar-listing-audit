@@ -30,7 +30,7 @@ function assess(input){
  ['How long should each strip be worn?','Should answer',/\b\d+\s*(hours?|hrs?|minutes?|mins?)\b/i,'Confirm recommended wear time with the brand.'],
  ['What is included besides the strips?','Should answer',/\b(includes?|included|kit contains|wipes)\b/i,'Confirm the contents of the selected variation.']
  ]:[['What is included?','Must answer',/\b(includes?|contents?|\d+\s*(?:pack|pieces?|count|ct))\b/i,'Confirm the exact items and quantity.'],['Who is this product for?','Must answer',/\b(designed for|suitable for|adults|children|athletes|runners)\b/i,'Confirm intended users and suitability.'],['How is it used?','Must answer',/\b(use|using|apply|install|setup|wear)\b/i,'Provide verified usage instructions.'],['What are the dimensions or specifications?','Should answer',/\b\d+\s*(?:inches|inch|cm|mm|oz|ml|lb|kg|g)\b/i,'Confirm relevant specifications.'],
- ['What material is it made from?','Should answer',/\b(material|cotton|polyester|steel|silicone|plastic|wood|leather|latex)\b/i,'Confirm the relevant materials.' ],
+ ['What material is it made from?','Should answer',/\b(cotton|polyester|steel|silicone|plastic|wood|leather|latex|alumini?um|glass|ceramic|nylon|wool|rubber)\b/i,'Confirm the relevant materials.' ],
  ['How many are included?','Must answer',/\b\d+\s*(?:pack|pieces?|count|ct|units?|pairs?)\b/i,'Confirm the quantity in this variation.'],
  ['What is it compatible with?','Should answer',/\b(compatible|fits|works with|universal)\b/i,'Confirm compatibility where relevant.'],
  ['How should it be cleaned or cared for?','Should answer',/\b(wash|clean|care instructions|wipe|maintenance)\w*\b/i,'Confirm care instructions where relevant.'],
@@ -55,18 +55,24 @@ function assess(input){
  const basicKinds=new Set(['basic_image_text','basic_text','basic_image','basic_comparison']);
  const premium=modules.some(m=>premiumKinds.has(m.kind));
  const basic=modules.length>0 && input.aPlusModulesComplete===true && modules.every(m=>basicKinds.has(m.kind));
- const plusType=premium?'premium':(input.aPlusType==='premium'?'premium':(basic?'basic':(input.aPlusType==='basic'?'basic':'unknown')));
+ // Conflicting presence data is unknown; never assert both present and missing.
+ // Even a partial collection containing one known basic module proves that
+ // some A+ content exists. Completeness is needed only to classify the full
+ // page as Basic, not to detect a conflict with an explicit absence claim.
+ const hasKnownModule=modules.some(m=>premiumKinds.has(m.kind)||basicKinds.has(m.kind));
+ const plusConflict=input.aPlus===false && (hasKnownModule||input.aPlusType==='premium'||input.aPlusType==='basic');
+ const plusType=plusConflict?'unknown':premium?'premium':(input.aPlusType==='premium'?'premium':(basic?'basic':(input.aPlusType==='basic'?'basic':'unknown')));
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
- const visual={images:count===null?null:count<7?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:null,brandStory:input.brandStory===false?'Brand Story missing':input.brandStory==null?'A compelling Brand Story could give shoppers more reasons to choose your brand.':null,aPlus:plusType==='premium'?'Stronger Premium A+ content can make your product benefits easier to understand.':plusType==='basic'?upgrade:input.aPlus===false?'A+ Content missing':input.aPlus===true?'Stronger A+ content can make your product benefits easier to understand.':'A+ content could make your product benefits easier to understand.',video:videoCount===0?'Listing video missing':videoCount===null?'A listing video could answer buyer questions before purchase.':null};
+ const visual={images:count===null||input.imageCountComplete!==true?null:count<7?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:null,brandStory:input.brandStory===false?'Brand Story missing':input.brandStory==null?'If your listing does not already include a Brand Story, adding one could help shoppers understand your brand.':null,aPlus:plusType==='premium'?'Look for ways to make your product benefits clearer in Premium A+.':plusType==='basic'?upgrade:input.aPlus===false&&!plusConflict?'A+ Content missing':input.aPlus===true?'Look for ways to make your product benefits clearer in A+ Content.':'If your listing does not already include A+ Content, adding it could help explain your product benefits.',video:videoCount===0?'Listing video missing':videoCount===null?'If your listing does not already include a video, adding one could help answer buyer questions.':null};
  // Only a verified category may activate the US non-media rule. A raw or
  // guessed category from a provider is not enough to make a policy claim.
  const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
- const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&input.marketplace==='US'&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:input.itemHighlights==null?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
+ const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&input.marketplace==='US'&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:typeof input.itemHighlights!=='string'?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
  const opportunities=items=>items.filter(x=>x.status==='Opportunity');
- const ranked=items=>opportunities(items).slice(0,5);
+ const ranked=items=>opportunities(items).slice(0,3);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;
  const aPlusEvidence=upgrade?{text:'Amazon says well-implemented Premium A+ Content can increase sales by up to 20%; results vary.',url:'https://sell.amazon.com/tools/a-content'}:null;
- return {policy,semantic,questions,report:{semantic:ranked(semantic),questions:ranked(questions),semanticTotal:opportunities(semantic).length,questionsTotal:opportunities(questions).length},visual,aPlusType:plusType,aPlusEvidence,videoEvidence,scope:'Preliminary text checks only. Evidence is not a verified COSMO, Rufus or Amazon ranking score.'};
+ return {policy,semantic,questions,report:{semantic:ranked(semantic),questions:ranked(questions),semanticTotal:opportunities(semantic).length,questionsTotal:opportunities(questions).length},visual,aPlusType:plusType,aPlusConflict:plusConflict,aPlusEvidence,videoEvidence,scope:'Preliminary text checks only. Evidence is not a verified COSMO, Rufus or Amazon ranking score.'};
 }
 root.SckivarAssessment={assess};
 })(typeof globalThis!=='undefined'?globalThis:this);

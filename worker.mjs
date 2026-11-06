@@ -17,6 +17,8 @@ import {deliverAuditAlert} from './audit-alert-delivery.mjs';
 import {issueLeadInvite} from './invite-issuer.mjs';
 import {verifyAccessAssertion} from './access-verifier.mjs';
 import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
+import {sourceTestBudget} from './source-test-budget.mjs';
+import {providerAllowance} from './provider-allowance.mjs';
 
 export default {
   async fetch(request, env = {}) {
@@ -97,19 +99,20 @@ export default {
       }
       return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});
     }
-    // Old tabs need a refresh before requesting an updated report.
+    // Old open tabs cannot render version-3 analyses. Reject before any
+    // source or AI reservation, so a refresh never consumes provider quota.
     if (request.headers.get('x-audit-report-version')!=='rules-v3') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
     try {
       const store = new AuditStore(env.AUDIT_DB);
-      const caps = {audit:Number(env.AUDIT_MONTHLY_CAP)||0,serpapi:Number(env.SERPAPI_MONTHLY_CAP)||0,brightdata:Number(env.BRIGHTDATA_MONTHLY_CAP)||0,rainforest:Number(env.RAINFOREST_LIFETIME_CAP)||0};
+      const caps = {audit:Number(env.AUDIT_MONTHLY_CAP)||0,serpapi:providerAllowance(env,'serpapi',env.SERPAPI_MONTHLY_CAP),brightdata:providerAllowance(env,'brightdata',env.BRIGHTDATA_MONTHLY_CAP),rainforest:providerAllowance(env,'rainforest',env.RAINFOREST_LIFETIME_CAP)};
       const adapters = {};
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,testSourceBudget:{key:'nov-6-test-budget',cap:9}});
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,testSourceBudget:sourceTestBudget(env)});
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
@@ -118,7 +121,7 @@ export default {
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
       const period=new Date().toISOString().slice(0,7);
-      const aiCaps={gemini:Number(env.GEMINI_MONTHLY_CAP)||0,openrouter:Number(env.OPENROUTER_MONTHLY_CAP)||0,cloudflare:Number(env.CF_AI_MONTHLY_CAP)||0};
+      const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
       const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
       const full={...result.data,analysis:{...analysis.value,version:3}};
       if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');

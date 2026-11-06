@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {gemini} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const text='Waterproof dog carrier for hiking and outdoor travel.';
+const out={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:'Buyer question '+i+'?',priority:'must',status:'insufficient'}))};
+out.semantic[0]={id:'function',status:'partial',evidence:text,issue:'Clarify how much rain the carrier can withstand.'};
+out.semantic[2]={id:'situation',status:'partial',evidence:text,issue:'Clarify how much rain the carrier can withstand!'};
+out.questions[0]={question:'How water resistant is it?',priority:'should',status:'partial',evidence:text,issue:'Clarify how much rain the carrier can withstand.'};
+out.questions[1]={question:'Can it handle heavy rain?',priority:'must',status:'partial',evidence:text,issue:'Clarify how much rain the carrier can withstand!'};
+const fetcher=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(out)}]}}]})});
+const result=await gemini('test',fetcher)({title:text,bullets:[],textComplete:false});
+assert.equal(result.semantic.length,0);assert.equal(result.semanticTotal,0);assert.equal(result.questions.length,1);assert.equal(result.questionsTotal,1);assert.equal(result.questions[0].priority,'must'); assert.equal(result.score,null);
+console.log('Duplicate issues are counted once; must-answer questions retain priority.');

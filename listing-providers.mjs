@@ -59,21 +59,24 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     // does not establish that A+ or a Brand Story is missing.
     const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageUrls,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageCountComplete:false,imageUrls,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
-// count when the returned array and count agree and every image has an ID.
+// count the returned images only when the array and count agree and every
+// image has an ID. Agreement proves internal consistency, not that the
+// provider returned the complete live gallery, so do not infer absence.
 const rainforestImageCount = item => {
  const images=item.images, count=item.images_count, main=item.main_image?.link;
  if (!Array.isArray(images) || !Number.isInteger(count) || count<0 || images.length!==count || typeof main!=='string') return null;
  const imageId = link => {
   if (typeof link!=='string') return null;
-  try { const u=new URL(link); const part=u.pathname.match(/\/images\/I\/([^/]+)/)?.[1]; return part ? decodeURIComponent(part).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'') : null; } catch { return null; }
+  try { const u=new URL(link); if(u.protocol!=='https:' || !['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(u.hostname) || u.port || u.username || u.password || u.search || u.hash) return null; const part=u.pathname.match(/\/images\/I\/([^/]+)$/)?.[1]; return part ? decodeURIComponent(part).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'') : null; } catch { return null; }
  };
  const ids=[main,...images.map(image=>image?.link)].map(imageId);
  return ids.some(id=>!id) ? null : new Set(ids).size;
-};const rainforestBrandStory = plus => {
+};
+const rainforestBrandStory = plus => {
  const story=plus?.brand_story;
  const text=value=>typeof value==='string'&&value.trim().length>=10&&!/^(?:unknown|none|n\/?a|not available|null|undefined)$/i.test(value.trim());
  const media=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='m.media-amazon.com'&&/^\/images\/S\/aplus-media/i.test(u.pathname)}catch{return false}};
@@ -82,7 +85,6 @@ const rainforestImageCount = item => {
  if(stated===false&&positive)return null;
  return stated===true||positive?true:stated;
 };
-
 const rainforestGallery = item => { const links=[item.main_image?.link,...(Array.isArray(item.images)?item.images.map(x=>x?.link):[])];const seen=new Set(),out=[];for(const link of links){try{const u=new URL(link);if(u.protocol!=='https:'||!['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(u.hostname)||u.username||u.password||u.port||u.search||u.hash)continue;const name=u.pathname.match(/\/images\/I\/([^/]+)$/)?.[1];if(!name)continue;const id=decodeURIComponent(name).split('._')[0].replace(/\.(?:jpe?g|png|webp)$/i,'');if(!id||seen.has(id))continue;seen.add(id);out.push(u.href);if(out.length===7)break}catch{}}return out;}; export function rainforest(key, fetcher=fetch, timeoutMs=15000) {
   return async ({asin}) => {
     const url=new URL('https://api.rainforestapi.com/request');
@@ -90,14 +92,14 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
     const res=await getResponse(fetcher,url,timeoutMs); if(!res.ok) throw new Unavailable(); const data=await parseResponse(res),item=data?.product;
     if(!data?.request_info?.success) throw new Unavailable(); validate(item,asin);
     const plus=item.a_plus_content||{};
-    return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:rainforestImageCount(item),imageUrls:rainforestGallery(item),aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
+    return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.map(x=>typeof x==='string'?x:x?.text).filter(x=>typeof x==='string'):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly
 // stop on pending; the caller must persist and resume the job before enabling.
 const brightItem = (data, asin) => {
   const item=Array.isArray(data)?data[0]:data; validate(item,asin);
-  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});};
+  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,imageCountComplete:false,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});};
 export function brightData(key, fetcher=fetch, timeoutMs=65000) {
   return async ({asin}) => {
     let res;
