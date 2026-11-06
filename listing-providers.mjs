@@ -99,7 +99,12 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
 // stop on pending; the caller must persist and resume the job before enabling.
 const brightItem = (data, asin) => {
   const item=Array.isArray(data)?data[0]:data; validate(item,asin);
-  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,imageCountComplete:false,aPlus:null,brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});};
+  // Bright Data documents is_aplus_premium as a Premium A+ indicator.
+  // Its plus_content field is described only as "additional content", so a
+  // false Premium flag does not by itself prove Basic A+ exists. If the
+  // fields conflict, do not draw a conclusion from either one.
+  const premium=item.is_aplus_premium===true && item.plus_content!==false;
+  return normalized(asin,{title:item.title,brand:item.brand,description:typeof item.description==='string'?item.description:null,bullets:Array.isArray(item.features)?item.features.filter(x=>typeof x==='string'):[],imageCount:Number.isInteger(item.images_count)&&item.images_count>=0?item.images_count:null,imageCountComplete:false,aPlus:premium?true:null,aPlusType:premium?'premium':'unknown',brandStory:null,videoCount:Number.isInteger(item.video_count)&&item.video_count>=0?item.video_count:null});};
 export function brightData(key, fetcher=fetch, timeoutMs=65000) {
   return async ({asin}) => {
     let res;

@@ -59,6 +59,22 @@ const check=(out,content)=>{
   const presence=/\b(?:do|does|is|are|whether|if)\b.{0,90}\b(?:contain|contains|include|included|free from|free of|present|have|has)\b|\b(?:contain|contains|include|included)\b.{0,60}\bpeanuts?\b/i;
   const crossContact=/\b(?:cross[- ]?(?:contact|contamination)|handling|facilit(?:y|ies)|manufactur(?:ing|ed)\s+(?:equipment|line))\b/i;
   const intl=/\b(?:international(?:ly)?|overseas|foreign|outside (?:the )?(?:us|usa|united states)|other countries)\b/i;
+  // Guard against speculative health claims and questions already answered by
+  // concrete product facts. These are exclusions, not medical conclusions.
+  const conditions=[/\b(?:kidney|renal)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:liver|hepatic)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:diabet(?:es|ic)|pancreatitis|cancer|arthritis)\b/i];
+  const unsupportedCondition=conditions.some(pattern=>pattern.test(wording)&&(!pattern.test(contextText)||!pattern.test(String(entry.evidence||''))));
+  const genericUseSituation=entry.id==='situation' && /^\s*(?:clarify|review|improve)\s+(?:the\s+)?(?:situations?|scenarios?|contexts?|use cases?)\s+(?:for|of)\s+[a-z0-9 -]{1,55}[.!]?\s*$/i.test(entry.issue);
+  const lifeStages=/\ball(?:[- ](?:dog|cat|breed))?[- ]life[- ]stages?\b/i.test(contextText);
+  const ageConcern=/\b(?:pupp(?:y|ies)|kittens?)\b/i.test(wording);
+  const ageSuitability=/\b(?:suitab(?:le|ility)|appropriate|safe|can|for|use|give|feed)\b/i.test(wording);
+  const ageSpecificDetail=/\b(?:amount|serving|dose|dosage|frequency|how much|how often|months?|weeks?|minimum age|feeding (?:instructions?|guidelines?))\b/i.test(wording);
+  const ageContradiction=lifeStages&&ageConcern&&ageSuitability&&!ageSpecificDetail;
+  const fishAllergy=/\b(?:fish|salmon|tuna|trout|cod|seafood)\b.{0,60}\ballerg(?:y|ies|ic|en|ens)\b|\ballerg(?:y|ies|ic|en|ens)\b.{0,60}\b(?:fish|salmon|tuna|trout|cod|seafood)\b/i.test(wording);
+  // An ingredient name establishes an allergen only in the input supplied by
+  // a product source; negative ingredient claims (e.g. fish-free) do not.
+  const fishIngredient=/\b(?:salmon|tuna|trout|cod|fish|seafood)\b/i.test(contextText)&&! /\b(?:no|without|free (?:from|of))\s+(?:added\s+)?(?:fish|salmon|tuna|trout|cod|seafood)\b|\b(?:fish|salmon|tuna|trout|cod|seafood)[- ]free\b/i.test(contextText);
+  const fishSuitability=/\b(?:suitab(?:le|ility)|safe|can|for|eat|feed|use)\b/i.test(wording);
+  if(unsupportedCondition||genericUseSituation||ageContradiction||(fishAllergy&&fishIngredient&&fishSuitability)) {entry.status='insufficient';continue;}
   if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&!peanut.test(contextText))||(toxin.test(wording)&&!toxin.test(contextText))||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
  }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
