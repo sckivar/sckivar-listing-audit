@@ -39,7 +39,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   const period = new Date(now).toISOString().slice(0,7);
   let providerCompleted = false;
   try {
-    if (!await store.reserve('audit', period, Math.min(Number(caps?.audit)||0, 100))) throw new Unavailable('Monthly audit allowance reached');
+    if (!await store.reserveAudit(asin, period, Math.min(Number(caps?.audit)||0, 100))) throw new Unavailable('Monthly audit allowance reached');
     const result = await firstAvailable(LISTING_ORDER, adapters, {asin},
       name => store.reserve(name, name === 'rainforest' ? 'lifetime' : period, Number(caps?.[name]) || 0));
     providerCompleted = true; result.value.listingCapturedAt = now;
