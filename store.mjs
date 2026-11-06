@@ -28,6 +28,8 @@ export class AuditStore {
     try { return JSON.parse(row.payload); } catch { return null; }
   }
 
+  async cachedSource(asin, now = Date.now()) { const row = await this.db.prepare("SELECT payload FROM listing_cache WHERE asin = ? AND marketplace = 'US' AND postal_code = '10001'").bind(asin).first(); if (!row) return null; try { const value = JSON.parse(row.payload); const captured = value.listingCapturedAt; if (!Number.isSafeInteger(captured) || captured > now || now - captured >= 30 * 24 * 60 * 60 * 1000) return null; const {analysis, ...source} = value; return source; } catch { return null; } }
+
   async saveCache(asin, payload, expiresAt) {
     await this.db.prepare(`INSERT INTO listing_cache (asin, marketplace, postal_code, payload, expires_at)
       VALUES (?, 'US', '10001', ?, ?) ON CONFLICT(asin, marketplace, postal_code)
