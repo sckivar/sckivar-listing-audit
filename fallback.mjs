@@ -3,14 +3,14 @@ export class Pending extends Error {
   constructor(message, snapshotId = null) { super(message); this.snapshotId = snapshotId; }
 }export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
-export async function firstAvailable(order, adapters, input, reserve) {  let bestPartial = null;
+export async function firstAvailable(order, adapters, input, reserve) {  let bestPartial = null; const collectedSemantic=new Map(), collectedQuestions=new Map();
   for (const name of order) {
     const adapter=adapters[name];
     if (!adapter) continue;
     try {
       if (!await reserve(name)) continue;
       const value=await adapter(input);      if (value != null) {
-        if (order !== AI_ORDER) return {provider:name,value}; const semanticCount=Math.min(5,value.semantic?.length||0), questionCount=Math.min(5,value.questions?.length||0); if(Number.isInteger(value.score) && semanticCount===5 && questionCount===5) return {provider:name,value};
+        if (order !== AI_ORDER) return {provider:name,value}; for(const item of value.semantic||[]) if(item?.id&&!collectedSemantic.has(item.id)) collectedSemantic.set(item.id,item); for(const item of value.questions||[]){const key=String(item?.question||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); if(key&&!collectedQuestions.has(key)) collectedQuestions.set(key,item);} const semanticCount=Math.min(5,value.semantic?.length||0), questionCount=Math.min(5,value.questions?.length||0); if(Number.isInteger(value.score) && semanticCount===5 && questionCount===5) return {provider:name,value};
         const quality = 2*(semanticCount+questionCount)+(Number.isInteger(value.score)?1:0);
         if (!bestPartial || quality > bestPartial.quality) bestPartial = {provider:name,value,quality};
       }
@@ -19,7 +19,7 @@ export async function firstAvailable(order, adapters, input, reserve) {  let bes
       if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE)$/.test(error.message) ? error.message : 'INVALID_OR_UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
-  }  if (bestPartial) return {provider:bestPartial.provider,value:bestPartial.value};
+  }  if (bestPartial) { const semantic=[...collectedSemantic.values()],questions=[...collectedQuestions.values()]; questions.sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)); return {provider:bestPartial.provider,value:{...bestPartial.value,semantic:semantic.slice(0,5),semanticTotal:semantic.length,questions:questions.slice(0,5),questionsTotal:questions.length}}; }
   throw new Unavailable('No configured source is available.');
 }
 export const LISTING_ORDER=Object.freeze(['serpapi','brightdata','rainforest']);
