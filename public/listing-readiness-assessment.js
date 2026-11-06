@@ -55,9 +55,15 @@ function assess(input){
  const basicKinds=new Set(['basic_image_text','basic_text','basic_image','basic_comparison']);
  const premium=modules.some(m=>premiumKinds.has(m.kind));
  const basic=modules.length>0 && input.aPlusModulesComplete===true && modules.every(m=>basicKinds.has(m.kind));
- const plusType=premium?'premium':(input.aPlusType==='premium'?'premium':(basic?'basic':(input.aPlusType==='basic'?'basic':'unknown')));
+ // Conflicting presence data is unknown; never assert both present and missing.
+ // Even a partial collection containing one known basic module proves that
+ // some A+ content exists. Completeness is needed only to classify the full
+ // page as Basic, not to detect a conflict with an explicit absence claim.
+ const hasKnownModule=modules.some(m=>premiumKinds.has(m.kind)||basicKinds.has(m.kind));
+ const plusConflict=input.aPlus===false && (hasKnownModule||input.aPlusType==='premium'||input.aPlusType==='basic');
+ const plusType=plusConflict?'unknown':premium?'premium':(input.aPlusType==='premium'?'premium':(basic?'basic':(input.aPlusType==='basic'?'basic':'unknown')));
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
- const visual={images:count===null||input.imageCountComplete!==true?null:count<7?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:null,brandStory:input.brandStory===false?'Brand Story missing':input.brandStory==null?'A compelling Brand Story could give shoppers more reasons to choose your brand.':null,aPlus:plusType==='premium'?'Stronger Premium A+ content can make your product benefits easier to understand.':plusType==='basic'?upgrade:input.aPlus===false?'A+ Content missing':input.aPlus===true?'Stronger A+ content can make your product benefits easier to understand.':'A+ content could make your product benefits easier to understand.',video:videoCount===0?'Listing video missing':videoCount===null?'A listing video could answer buyer questions before purchase.':null};
+ const visual={images:count===null||input.imageCountComplete!==true?null:count<7?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:null,brandStory:input.brandStory===false?'Brand Story missing':input.brandStory==null?'If your listing does not already include a Brand Story, adding one could help shoppers understand your brand.':null,aPlus:plusType==='premium'?'Look for ways to make your product benefits clearer in Premium A+.':plusType==='basic'?upgrade:input.aPlus===false&&!plusConflict?'A+ Content missing':input.aPlus===true?'Look for ways to make your product benefits clearer in A+ Content.':'If your listing does not already include A+ Content, adding it could help explain your product benefits.',video:videoCount===0?'Listing video missing':videoCount===null?'If your listing does not already include a video, adding one could help answer buyer questions.':null};
  // Only a verified category may activate the US non-media rule. A raw or
  // guessed category from a provider is not enough to make a policy claim.
  const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
@@ -66,7 +72,7 @@ function assess(input){
  const ranked=items=>opportunities(items).slice(0,3);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;
  const aPlusEvidence=upgrade?{text:'Amazon says well-implemented Premium A+ Content can increase sales by up to 20%; results vary.',url:'https://sell.amazon.com/tools/a-content'}:null;
- return {policy,semantic,questions,report:{semantic:ranked(semantic),questions:ranked(questions),semanticTotal:opportunities(semantic).length,questionsTotal:opportunities(questions).length},visual,aPlusType:plusType,aPlusEvidence,videoEvidence,scope:'Preliminary text checks only. Evidence is not a verified COSMO, Rufus or Amazon ranking score.'};
+ return {policy,semantic,questions,report:{semantic:ranked(semantic),questions:ranked(questions),semanticTotal:opportunities(semantic).length,questionsTotal:opportunities(questions).length},visual,aPlusType:plusType,aPlusConflict:plusConflict,aPlusEvidence,videoEvidence,scope:'Preliminary text checks only. Evidence is not a verified COSMO, Rufus or Amazon ranking score.'};
 }
 root.SckivarAssessment={assess};
 })(typeof globalThis!=='undefined'?globalThis:this);
