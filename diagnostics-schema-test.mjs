@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {gemini} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const out={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:'Question '+i+'?',priority:'should',status:'insufficient'}))};
+const data={title:'Kinetic sculpture and interactive spring toy',bullets:[],description:'Kinetic sculpture and interactive spring toy',textComplete:false};
+const fetcher=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(out)}]}}]});
+const result=await gemini('unused',fetcher)(data);
+assert.deepEqual(result.diagnostics.scoreEvidence,{semanticAssessed:0,questionsAssessed:0,semanticDistinctExcerpts:0,questionDistinctExcerpts:0});
+assert(!JSON.stringify(result.diagnostics).includes(data.title));
+assert.equal(result.score,null);
+console.log('Safe aggregate coverage diagnostics passed.');

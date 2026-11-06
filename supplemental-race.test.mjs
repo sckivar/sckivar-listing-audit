@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {AuditStore} from './store.mjs';
+const db=new DatabaseSync(':memory:');db.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
+const store=new AuditStore({prepare(q){let p=[];return {bind(...v){p=v;return this},async first(){return db.prepare(q).get(...p)||null},async all(){return {results:db.prepare(q).all(...p)}},async run(){return db.prepare(q).run(...p)}}}});
+const asin='B012345678',now=1790000000000,expiry=now+1234567, base={asin,listingCapturedAt:now-100,analysis:{score:61}};
+await store.saveCache(asin,base,expiry);
+const updated=await store.mergeCreative(asin,base.listingCapturedAt,{supplementText:'How to apply: apply before hiking.',creativeSupplement:{status:'completed'}},now);
+assert.equal(updated.analysis,undefined);assert.equal(db.prepare('select expires_at from listing_cache').get().expires_at,expiry);
+await assert.rejects(store.saveCache(asin,{...base,analysis:{score:77}},expiry),/Source changed during analysis/);
+assert.equal((await store.cached(asin,now)).supplementText,'How to apply: apply before hiking.');
+const newer={...base,listingCapturedAt:now+100,title:'New capture'};await store.saveCache(asin,newer,expiry);await assert.rejects(store.saveCache(asin,base,expiry),/Newer source already saved/);assert.equal((await store.cached(asin,now)).title,'New capture');
+console.log('Supplement invalidates stale analysis, keeps original expiry, and blocks races.');

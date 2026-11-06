@@ -10,7 +10,11 @@ const hasAssessableText = data => {
   if (typeof data?.title !== 'string' || !data.title.trim()) return false;
   const meaningful = text => typeof text === 'string' && text.trim().length >= 12 &&
     (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 10;
-  return (Array.isArray(data.bullets) && data.bullets.some(meaningful)) || meaningful(data.description);
+  const title=data.title.trim().toLowerCase();
+  const tokens=text=>new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).filter(t=>t.length>=3));
+  const titleTerms=tokens(title);
+  const distinct=text=>{if(!meaningful(text))return false;const normalized=text.trim().toLowerCase();if(normalized===title)return false;const words=tokens(normalized);let matching=0;for(const term of titleTerms)if(words.has(term))matching++;if(!(titleTerms.size>=5&&matching/titleTerms.size>=0.8&&normalized.length<=title.length*3))return true;return normalized.split(/[.!?;,]\s+/u).some(clause=>{const part=tokens(clause),novel=[...part].filter(t=>!titleTerms.has(t));const independent=/[.!?;]\s+/.test(normalized)||/^(?:includes?|features?|made (?:of|from|with)|designed (?:for|to)|measures?|contains?)\b/.test(clause.trim());return independent && clause.length>=35 && part.size>=6 && novel.length>=5 && novel.length/part.size>=0.6;});};
+  return (Array.isArray(data.bullets) && data.bullets.some(distinct)) || distinct(data.description) || distinct(data.supplementText);
 };
 
 // Call only while the primary ASIN job lock is held. The primary lookup is
@@ -18,10 +22,10 @@ const hasAssessableText = data => {
 // fails, so a reload cannot dispatch a second Rainforest request. The source
 // reservation remains consumed even on timeout or unreadable output.
 const mayTryCreative=(data,now)=>!data.creativeSupplement || (data.creativeSupplement.status==='not_reserved' && Number.isSafeInteger(data.creativeSupplement.retryAfter) && data.creativeSupplement.retryAfter<=now);
-const supplementCreative = async (data, asin, adapters, reserveSource, now) => {
+const supplementCreative = async (data, asin, adapters, reserveSource, now, needText=false) => {
   // A missing Brand Story flag alone must not trigger another lookup; when
   // A+ is unknown, a single supplement may also provide Brand Story for free.
-  if (data.aPlus != null || !mayTryCreative(data,now) || typeof adapters.rainforest !== 'function') return data;
+  if ((!needText && data.aPlus != null) || !mayTryCreative(data,now) || typeof adapters.rainforest !== 'function') return data;
   let reserved = false;
   try {
     reserved = await reserveSource('rainforest');
@@ -33,6 +37,7 @@ const supplementCreative = async (data, asin, adapters, reserveSource, now) => {
     const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
     return {...data,
       aPlus:combine(data.aPlus,extra.aPlus),
+      supplementText:typeof extra.supplementText==='string'?extra.supplementText:null,
       brandStory:combine(data.brandStory,extra.brandStory),
       creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,aPlus:extra.aPlus,brandStory:extra.brandStory}};
   } catch {
@@ -58,7 +63,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
     const merged=await store.mergeCreative(asin,data.listingCapturedAt,extra,now);
     if(!merged) return data;
     safeToRelease=true;
-    return {...data,aPlus:merged.aPlus,brandStory:merged.brandStory,creativeSupplement:merged.creativeSupplement};
+    return {...data,aPlus:merged.aPlus,brandStory:merged.brandStory,supplementText:merged.supplementText,analysis:merged.analysis,creativeSupplement:merged.creativeSupplement};
   } catch { return data;
   } finally { if(safeToRelease) await store.finishJob(lock); }
 };
@@ -68,14 +73,16 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, testSourceBudget = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
-  const reserveSource = name => {
+  let rainforestReserved=false, sourceReserved=false;
+  const reserveSource = async name => {
+    if(name==='rainforest' && rainforestReserved)return false;
     const providerPeriod = name === 'rainforest' ? 'lifetime' : period;
     const providerCap = Number(caps?.[name]) || 0;
     if (testSourceBudget !== null) {
       if (!testSourceBudget || typeof store.reserveTestSource !== 'function') return false;
-      return store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap);
+      const allowed=await store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
     }
-    return store.reserve(name, providerPeriod, providerCap);
+    const allowed=await store.reserve(name, providerPeriod, providerCap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
   };
   if (!await claimListingForIp(request, asin, ipSecret, store, teamTest)) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
@@ -84,11 +91,13 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   if (cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached))) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
   const savedSource = typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
   if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:await supplementCached(savedSource,asin,store,adapters,reserveSource,now)};
+  if ((cached?.creativeSupplement?.status==='completed' || savedSource?.creativeSupplement?.status==='completed')) throw new Unavailable('Saved source has insufficient listing text');
   const validatedAdapters = {...adapters};
   for (const name of LISTING_ORDER) {
     if (typeof adapters[name] !== 'function') continue;
     validatedAdapters[name] = async input => {
-      const data = await adapters[name](input);
+      let data = await adapters[name](input);
+      if(name==='serpapi' && !hasAssessableText(data))data=await supplementCreative(data,asin,adapters,reserveSource,now,true);
       if (!hasAssessableText(data)) throw new Unavailable('Provider returned insufficient listing text');
       return data;
     };
@@ -147,7 +156,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     } else if (!providerCompleted) {
       // Only known, unsuccessful requests may be attempted again. Unknown
       // dispatch outcomes are represented by Pending and remain locked.
-      if (error instanceof Unavailable) await store.finishJob(asin);
+      if (error instanceof Unavailable) { if(sourceReserved) await store.setJob(asin,'uncertain',null,now); else await store.finishJob(asin); }
     }
     throw error;
   }
