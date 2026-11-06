@@ -46,15 +46,21 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
   if(data.aPlus!=null || !mayTryCreative(data,now) || typeof adapters.rainforest!=='function' || typeof store.mergeCreative!=='function') return data;
   const lock='creative:'+asin;
   if(!await store.beginJob(lock,now)) return data;
+  let safeToRelease=true;
   try {
     const latest=await store.cached(asin,now) || (typeof store.cachedSource==='function'?await store.cachedSource(asin,now):null);
     if(!latest || latest.listingCapturedAt!==data.listingCapturedAt || latest.aPlus!=null || !mayTryCreative(latest,now)) return data;
     const extra=await supplementCreative(latest,asin,adapters,reserveSource,now);
     if(!extra.creativeSupplement) return data;
+    // Once dispatched, do not unlock unless the terminal marker was durably
+    // recorded. A database failure could otherwise cause a second paid call.
+    safeToRelease=extra.creativeSupplement.status==='not_reserved';
     const merged=await store.mergeCreative(asin,data.listingCapturedAt,extra,now);
     if(!merged) return data;
+    safeToRelease=true;
     return {...data,aPlus:merged.aPlus,brandStory:merged.brandStory,creativeSupplement:merged.creativeSupplement};
-  } finally { await store.finishJob(lock); }
+  } catch { return data;
+  } finally { if(safeToRelease) await store.finishJob(lock); }
 };
 
 // All caps are supplied by configuration and default to zero. A request that

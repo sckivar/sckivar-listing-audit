@@ -20,4 +20,7 @@ for(const status of ['completed','unavailable']){
  await store.saveCache(asin,old,expiry); await store.saveCache(asin,{...base,aPlus:status==='completed'?false:null,creativeSupplement:{provider:'rainforest',status}},expiry);
  await store.saveCache(asin,{...old,analysis:{score:55}},expiry); let final=await store.cached(asin,now); assert.equal(final.creativeSupplement.status,status); assert.equal(final.aPlus,status==='completed'?false:null); rain=0; await query(store,{rainforest:async()=>{rain++;return {asin,aPlus:false}}}); assert.equal(rain,0);
 }
+// If a dispatched result cannot be saved, retain the lock and serve the
+// original cache instead of dispatching the same credit-consuming call again.
+({db,store}=setup());await store.saveCache(asin,base,expiry);rain=0;store.mergeCreative=async()=>{throw Error('simulated database failure')};adapters={rainforest:async()=>{rain++;return {asin,aPlus:false}}};result=await query(store,adapters);assert.equal(result.data.aPlus,null);await query(store,adapters);assert.equal(rain,1);assert.equal((await store.job('creative:'+asin)).state,'dispatching');
 console.log('Cached supplement respects lock, budgets, expiry, failed attempts, and concurrent analysis writes.');
