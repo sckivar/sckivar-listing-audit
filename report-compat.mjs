@@ -6,12 +6,12 @@ export const validCoverage = coverage => {
   return Boolean(group(coverage.semantic,11,8)&&group(coverage.questions,10,5)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed));
 };
 export function hasCompletedAnalysis(analysis) {
-  return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=100&&analysis.analysisRulesVersion===2&&analysis.scoreMethod==='scoped-v1'&&validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions);
+  return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=100&&analysis.analysisRulesVersion===3&&analysis.scoreMethod==='scoped-v1'&&validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions);
 }
 export function compatibleReport(data, version) {
   const analysis=data?.analysis;
   if(!hasCompletedAnalysis(analysis)) return {ok:false,status:503,error:'The report could not be verified. Please try again later.'};
-  if(analysis.scoreCoverage.questions.assessed<8 && version!=='scoped-v1') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
+  if(version!=='rules-v3') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
   return {ok:true,data};
 }
 export function compatibleResponse(data,version,headers) {
