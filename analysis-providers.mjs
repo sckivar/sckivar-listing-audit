@@ -35,11 +35,11 @@ const check=(out,content)=>{
   if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
  }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
- const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const semantic=out.semantic.filter(x=>['opportunity','partial'].includes(x.status)),questions=out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1));
+ const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
  // Exclude unknown and inapplicable checks. A score is withheld when too
  // little has been assessed; it is Sckivar's estimate, not Amazon's score.
  const assessed=a=>a.filter(x=>['evident','partial','opportunity'].includes(x.status));
- const sc=assessed(out.semantic),qc=assessed(out.questions);
+ const uniqueAssessed=entries=>{const seen=new Set();return assessed(entries).filter(entry=>{if(entry.status==='evident')return true;const key=entry.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(seen.has(key))return false;seen.add(key);return true;});}; const sc=uniqueAssessed(out.semantic),qc=uniqueAssessed(out.questions);
  const semanticWeights={function:3,audience:3,situation:3,product_type:3,problem:3,capability:2,location:1,timing:1,complementary:1,specification:2,differentiation:2};
  const value=e=>e.status==='evident'?1:e.status==='partial'?0.5:0;
  const ratio=(items,weight)=>items.reduce((s,e)=>s+value(e)*weight(e),0)/items.reduce((s,e)=>s+weight(e),0);
