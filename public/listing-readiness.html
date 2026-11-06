@@ -3,7 +3,7 @@ window.SckivarMotion={
  wait:async(start)=>{const ms=Math.max(0,6000-(Date.now()-start));if(ms)await new Promise(resolve=>setTimeout(resolve,ms));},
  reveal:(section,score)=>{
   const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  section.hidden=false;section.classList.remove('report-reveal');
+  const readiness=section.querySelector('.readiness'),firstPanel=section.querySelector('.panel'); if(readiness&&firstPanel) section.insertBefore(readiness,firstPanel); section.hidden=false;section.classList.remove('report-reveal');
   if(!reduced){void section.offsetWidth;section.classList.add('report-reveal');}
   section.scrollIntoView({behavior:reduced?'auto':'smooth'});
   const gauge=section.querySelector('.gauge'),value=section.querySelector('.gauge-value');
