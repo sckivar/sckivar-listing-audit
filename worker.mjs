@@ -41,7 +41,7 @@ export default {
     if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
-    if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {
+    if (url.pathname === '/team/test-saved-listing') { if (env.PREVIEW_SAVED_TEST !== 'true' || request.method !== 'GET') return new Response('Not found',{status:404,headers}); const authorized=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if(!authorized)return new Response('Team access required.',{status:401,headers}); if(!env.AUDIT_DB||!env.AI)return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers}); try {const store=new AuditStore(env.AUDIT_DB);const saved=await store.fixture(sample.asin)||sample;const data=await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});return Response.json({source:'saved_snapshot',data},{headers});} catch(error){if(error instanceof Pending)return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});return Response.json({error:'Saved listing analysis is unavailable.'},{status:503,headers});} } if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {
       const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {
         issuer: env.ACCESS_ISSUER, audience: env.ACCESS_AUDIENCE
       });
