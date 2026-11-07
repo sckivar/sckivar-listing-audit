@@ -15,7 +15,7 @@ export function hasCompletedAnalysis(analysis) {
     (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
     analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&analysis.scoreMethod==='preliminary-80-v1'&&
     validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
-    analysis.semantic.length>0&&analysis.questions.length>0;
+    true;
 }
 export function compatibleReport(data, version) {
   const analysis=data?.analysis;
