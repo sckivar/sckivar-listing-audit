@@ -88,7 +88,11 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   const cached = await store.cached(asin, now);
   // Preserve only a validated completed report even if its source is sparse;
   // a legacy score alone must not prevent a search for assessable text.
-  if (cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached))) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
+  // A completed report is already the result the visitor requested. Never
+  // spend another provider credit or delay it solely to fill missing creative
+  // fields; uncertain creative observations remain uncertain in the report.
+  if (cached && hasCompletedAnalysis(cached.analysis)) return {source:'cache', data:cached};
+  if (cached && hasAssessableText(cached)) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
   const savedSource = typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
   if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:await supplementCached(savedSource,asin,store,adapters,reserveSource,now)};
   if ((cached?.creativeSupplement?.status==='completed' || savedSource?.creativeSupplement?.status==='completed')) throw new Unavailable('Saved source has insufficient listing text');
