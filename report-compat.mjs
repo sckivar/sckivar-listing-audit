@@ -1,6 +1,6 @@
 // Increment when the server assessment rules change without changing the
 // report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 6;
+export const ANALYSIS_REVISION = 8;
 // Validate score coverage before returning a customer report.
 export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
@@ -20,7 +20,7 @@ export function hasCompletedAnalysis(analysis) {
 export function compatibleReport(data, version) {
   const analysis=data?.analysis;
   if(!hasCompletedAnalysis(analysis)) return {ok:false,status:503,error:'The report could not be verified. Please try again later.'};
-  if(version!=='rules-v4') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
+  if(version!=='rules-v5') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
   return {ok:true,data};
 }
 export function compatibleResponse(data,version,headers) {

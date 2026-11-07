@@ -11,6 +11,8 @@ await listener({target:{closest:()=>null},preventDefault(){throw Error('unexpect
 assert.equal(requests.length,0);
 await listener({target:{closest:()=>button},preventDefault(){}});
 assert.equal(requests.length,1); assert.equal(requests[0].body.invite,'invitation');assert.equal(successes,1);assert.equal(errors.length,0);
+await listener({target:{closest:()=>button},preventDefault(){}});
+assert.equal(requests.length,1,'a confirmed request is not sent twice');assert.equal(successes,2);
 fields.asin.value='B000000002';
 await listener({target:{closest:()=>button},preventDefault(){}});
 assert.equal(requests.length,1);assert.match(errors.at(-1),/check your listing score again/i);

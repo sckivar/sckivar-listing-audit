@@ -12,3 +12,7 @@ const listing=await firstAvailable(LISTING_ORDER,{serpapi:async()=>({title:'List
 assert.equal(listing.provider,'serpapi');
 await assert.rejects(()=>firstAvailable(LISTING_ORDER,{serpapi:async()=>{throw new Pending('wait')},brightdata:async()=>({title:'Listing'})},{},async()=>true),Pending);
 console.log('Quality-aware AI fallback and listing safety passed.');
+// A fast first backup must not consume the second backup's allowance.
+let called=[];const full={score:60,semantic:[{},{},{}],questions:[{},{},{}]};
+const hedged=await firstAvailable(AI_ORDER,{gemini:async()=>{called.push('gemini');return new Promise(()=>{})},openrouter:async()=>{called.push('openrouter');return full},cloudflare:async()=>{called.push('cloudflare');return full}},{},async()=>true,{hedgeMs:5});
+assert.equal(hedged.provider,'openrouter');assert.deepEqual(called,['gemini','openrouter']);

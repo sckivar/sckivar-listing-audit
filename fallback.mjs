@@ -20,21 +20,24 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
       for (const name of order) yield await settled(name);
       return;
     }
-    // Give Gemini an initial head start; hedge slow AI only, never listings.
-    const pending=new Map(), primary=order[0];
-    let backupsStarted=false, timer;
-    const start=name=>pending.set(name,settled(name));
-    const startBackups=()=>{if(backupsStarted)return;backupsStarted=true;clearTimeout(timer);for(const name of order.slice(1))start(name)};
-    start(primary);
-    let hedge=new Promise(resolve=>{timer=setTimeout(()=>resolve({hedge:true}),Math.max(0,hedgeMs))});
+    // Prefer each provider in order. Start only the next backup if the
+    // current attempt is slow or has completed without an adequate report.
+    // This avoids spending on both backups when the first one is sufficient.
+    const pending=new Map();
+    let next=0, timer;
+    const startNext=()=>{if(next<order.length){const name=order[next++];pending.set(name,settled(name));}};
+    const schedule=()=>new Promise(resolve=>{timer=setTimeout(()=>resolve({hedge:true}),Math.max(0,hedgeMs));});
+    startNext();
     try {
       while(pending.size){
-        const contenders=[...pending.values()]; if(!backupsStarted)contenders.push(hedge);
+        const contenders=[...pending.values()];
+        if(next<order.length)contenders.push(schedule());
         const outcome=await Promise.race(contenders);
-        if(outcome.hedge){startBackups();continue;}
+        clearTimeout(timer);
+        if(outcome.hedge){startNext();continue;}
         pending.delete(outcome.name);
         yield outcome;
-        if(outcome.name===primary&&!backupsStarted)startBackups();
+        if(!pending.size)startNext();
       }
     } finally {clearTimeout(timer)}
   }
