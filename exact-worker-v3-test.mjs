@@ -29,7 +29,7 @@ const background=[];const ctx={waitUntil(work){background.push(work)}};
 response=await worker.fetch(req(asin,'rules-v6'),env,ctx);assert.equal(response.status,200);
 assert.equal(background.length,1,'live analysis continues as background work if the browser disconnects');
 await Promise.all(background);
-const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,9);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
+const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,10);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
 const usage=sql.prepare('SELECT provider FROM provider_usage').all();assert.equal(Array.from(usage,x=>x.provider).join(','),'ai_cloudflare','saved listing requires no listing-provider calls');
 response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
 response=await worker.fetch(req(asin,'rules-v5'),env);assert.equal(response.status,409);assert.equal(aiCalls,1,'old clients cannot re-run AI on a completed report');
