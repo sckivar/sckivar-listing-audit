@@ -13,8 +13,10 @@ const adapter=openAI('test-key',async (url,opts)=>{
  assert(!JSON.stringify(body).includes('person@example.com'));
  return new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}),{status:200});
 });
-await assert.rejects(()=>adapter({title:'Example listing',bullets:[],email:'person@example.com'}),Unavailable);
+await assert.rejects(()=>adapter({title:'Example listing',bullets:[],email:'person@example.com'}),{name:'Error',message:'INVALID_ANALYSIS'});
 assert.equal(called,1);
+const badJson=openAI('test-key',async()=>new Response(JSON.stringify({choices:[{message:{content:'{'}}]}),{status:200}));
+await assert.rejects(()=>badJson({title:'Example listing',bullets:[]}),{name:'Error',message:'BAD_JSON'});
 const result=await firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable()},gemini:async()=>({score:60,semantic:[],questions:[]})},{},async()=>true,{hedgeMs:1000});
 assert.equal(result.provider,'gemini');
 console.log('OpenAI adapter rejects invalid reports and falls back to Gemini.');
