@@ -135,6 +135,25 @@ export class AuditStore {
     return !!row;
   }
 
+  // Analysis calls have a bounded timeout. Unlike a listing-provider dispatch,
+  // an abandoned analysis can be retried after its lease expires. The token
+  // prevents an older request from releasing a newer request's lease.
+  async beginAnalysisJob(key, now = Date.now()) {
+    if (!/^(?:analysis|fixture-analysis):[A-Z0-9]{10}$/.test(key)) throw new Error('Invalid analysis job');
+    const token = crypto.randomUUID();
+    const row = await this.db.prepare(`INSERT INTO listing_jobs (asin, state, snapshot_id, updated_at)
+      VALUES (?, 'dispatching', ?, ?) ON CONFLICT(asin) DO UPDATE SET
+      state='dispatching', snapshot_id=excluded.snapshot_id, updated_at=excluded.updated_at
+      WHERE listing_jobs.state='dispatching' AND listing_jobs.updated_at < ? RETURNING snapshot_id`)
+      .bind(key, token, now, now - 180000).first();
+    return row?.snapshot_id === token ? token : null;
+  }
+
+  async finishAnalysisJob(key, token) {
+    await this.db.prepare("DELETE FROM listing_jobs WHERE asin = ? AND state = 'dispatching' AND snapshot_id = ?")
+      .bind(key, token).run();
+  }
+
   async setJob(asin, state, snapshotId, now = Date.now()) {
     if (!['pending', 'uncertain'].includes(state)) throw new Error('Invalid job state');
     if (state === 'pending' && !snapshotId) throw new Error('A pending job needs its snapshot ID');

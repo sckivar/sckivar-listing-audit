@@ -9,6 +9,22 @@ const sql=new DatabaseSync(':memory:');
 for(const name of ['schema.sql','fixture-report-schema.sql']) sql.exec(await readFile(new URL('./'+name,import.meta.url),'utf8'));
 const db={prepare(q){let args=[];return {bind(...a){args=a;return this},async first(){return sql.prepare(q).get(...args)||null},async run(){return sql.prepare(q).run(...args)}}}};
 const store=new AuditStore(db);
+// Abandoned analyses become available again; a delayed old request cannot
+// delete the new owner's lock. Listing-provider locks remain untouched.
+const lock='analysis:B0F2PGZ7ZN', start=1000000;
+const firstLease=await store.beginAnalysisJob(lock,start);
+assert.ok(firstLease);
+assert.equal(await store.beginAnalysisJob(lock,start+179999),null);
+const secondLease=await store.beginAnalysisJob(lock,start+180001);
+assert.ok(secondLease); assert.notEqual(firstLease,secondLease);
+await store.finishAnalysisJob(lock,firstLease);
+assert.equal((await store.job(lock)).snapshot_id,secondLease);
+await store.finishAnalysisJob(lock,secondLease);
+assert.equal(await store.job(lock),null);
+assert.equal(await store.beginJob('B0F2PGZ7ZN',start),true);
+await assert.rejects(()=>store.beginAnalysisJob('B0F2PGZ7ZN',start+900000));
+assert.ok(await store.job('B0F2PGZ7ZN'));
+await store.finishJob('B0F2PGZ7ZN');
 const coverage={semantic:{assessed:8,applicable:10,unknown:2},questions:{assessed:5,applicable:10,unknown:5},semanticDistinctExcerpts:5,questionDistinctExcerpts:5};
 const valid={score:56,textScore:70,sourceTextComplete:false,analysisRulesVersion:3,analysisRevision:ANALYSIS_REVISION,scoreMethod:'preliminary-80-v1',scoreCoverage:coverage,semantic:[{id:'function',issue:'Clarify use.'}],questions:[{question:'How does it fit?',issue:'Clarify fit.'}]};
 let calls=0;

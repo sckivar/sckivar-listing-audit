@@ -41,7 +41,24 @@ export default {
     if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
-    if (url.pathname === '/team/test-saved-listing') { if (env.PREVIEW_SAVED_TEST !== 'true' || request.method !== 'GET') return new Response('Not found',{status:404,headers}); const authorized=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if(!authorized)return new Response('Team access required.',{status:401,headers}); if(!env.AUDIT_DB||!env.AI)return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers}); try {const store=new AuditStore(env.AUDIT_DB);const saved=await store.fixture(sample.asin)||sample;const data=await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});return Response.json({source:'saved_snapshot',data},{headers});} catch(error){if(error instanceof Pending)return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});return Response.json({error:'Saved listing analysis is unavailable.'},{status:503,headers});} } if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {
+    // Private preview check: the saved example only, without listing-provider
+    // adapters or Apollo. Access must validate before database or AI access.
+    if (url.pathname === '/team/test-saved-listing') {
+      if (env.PREVIEW_SAVED_TEST !== 'true' || request.method !== 'GET') return new Response('Not found', {status:404, headers});
+      const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
+      if (!authorized) return new Response('Team access required.', {status:401, headers});
+      if (!env.AUDIT_DB || !env.AI) return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers});
+      try {
+        const store = new AuditStore(env.AUDIT_DB);
+        const saved = await store.fixture(sample.asin) || sample;
+        const data = await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+        return Response.json({source:'saved_snapshot',data},{headers});
+      } catch (error) {
+        if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
+        return Response.json({error:'Saved listing analysis is unavailable.'},{status:503,headers});
+      }
+    }
+    if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {
       const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {
         issuer: env.ACCESS_ISSUER, audience: env.ACCESS_AUDIENCE
       });
@@ -77,6 +94,8 @@ export default {
         try { updater=outboundAuditList(env.APOLLO_KEY); }
         catch { return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers}); }
         const alert=await deliverAuditAlert(env.AUDIT_DB,eventId,updater);
+        // The Apollo task is confirmed above. Keep uncertain email delivery in
+        // the alert ledger, but acknowledge the saved request to avoid duplicates.
         if(alert!=='sent') console.warn('Audit task saved; email alert needs review');
       }
       return response;
@@ -142,7 +161,8 @@ export default {
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env)});
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
-      if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
+      const analysisLease=await store.beginAnalysisJob(analysisJob);
+      if (!analysisLease) throw new Pending('Analysis is already in progress');
       try {
       const cachedAfterLock=await store.cached(asin);
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
@@ -156,7 +176,7 @@ export default {
       if (expiry<=Date.now()) throw new Error('Listing source expired');
       await store.saveCache(asin,full,expiry);
       return compatibleResponse(full,request.headers.get('x-audit-report-version'),headers);
-      } finally { await store.finishJob(analysisJob); }
+      } finally { await store.finishAnalysisJob(analysisJob,analysisLease); }
     } catch(error) {
       if (error instanceof Pending || error?.message==='Source changed during analysis' || error?.message==='Newer source already saved') return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
       if (error?.message === 'Listing allowance reached') return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers});

@@ -14,7 +14,8 @@ export async function analyzeFixture({fixture,db,store,analyze,now=Date.now()}) 
   };
   let result=await read(); if(result) return result;
   const job='fixture-analysis:'+fixture.asin;
-  if(!await store.beginJob(job,now)) throw new Pending('Analysis is already in progress');
+  const lease=await store.beginAnalysisJob(job,now);
+  if(!lease) throw new Pending('Analysis is already in progress');
   try {
     result=await read(); if(result) return result;
     const analysis=await analyze(data);
@@ -22,5 +23,5 @@ export async function analyzeFixture({fixture,db,store,analyze,now=Date.now()}) 
     result={...data,analysis};
     await db.prepare('INSERT INTO fixture_reports (asin,source_hash,analysis_revision,payload,created_at) VALUES (?,?,?,?,?) ON CONFLICT(asin,source_hash,analysis_revision) DO NOTHING').bind(fixture.asin,hash,ANALYSIS_REVISION,JSON.stringify(result),now).run();
     return await read() || result;
-  } finally {await store.finishJob(job);}
+  } finally {await store.finishAnalysisJob(job,lease);}
 }
