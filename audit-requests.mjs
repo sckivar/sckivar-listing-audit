@@ -34,7 +34,7 @@ export class DetailedAuditQueue {
   // Persist dispatching before the external call. A timeout or crash must be
   // reconciled by a human, never retried blindly (Apollo may have created it).
   try {
-   const taskId=await adapter.createTask({contactId:contact.id,ownerId:contact.owner_id || DEFAULT_TASK_OWNER,title:'Requested a free detailed listing audit',note:`Unverified website submission for ASIN ${row.asin}. Confirm the request and follow up in the existing conversation.`});
+   const taskId=await adapter.createTask({contactId:contact.id,ownerId:contact.owner_id || DEFAULT_TASK_OWNER,title:'New outbound audit request',note:`Free detailed listing audit requested for ASIN ${row.asin}. Confirm the request and follow up in the existing conversation.`});
    if(typeof taskId!=='string'||!taskId.trim()) throw Error('Task confirmation unavailable');
    await this.transition(eventId,'dispatching','sent',now,contact.id,taskId);
    return {state:'sent'};
