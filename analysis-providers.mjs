@@ -88,6 +88,10 @@ const check=(out,content)=>{
  for(const entry of [...out.semantic,...out.questions]) {
   if(!['opportunity','partial'].includes(entry.status)||typeof entry.issue!=='string') continue;
   const wording=[entry.issue,entry.question||''].join(' ');
+  // Do not flag general non-athletic use as unclear when the listing explicitly supports sleep use.
+  const genericNonAthletic=/\b(?:non[- ]athletic|non[- ]sport(?:s|ing)?)\b/i.test(wording);
+  const explicitNonAthletic=[content.title,...content.bullets,content.description].some(field=>String(field||'').split(/[.!?;]/).some(sentence=>/\b(?:sleep(?:ing)?|bedtime|overnight|all[- ]night)\b/i.test(sentence)&&!/\b(?:not|never|avoid|unsuitable|cannot|can't|do not|don't)\b/i.test(sentence)));
+  if(genericNonAthletic && explicitNonAthletic) {entry.status='insufficient';continue;}
   const ratio=/\b(?:ingredient|formula|formulation|recipe|blend)\b.{0,45}\b(?:ratios?|proportions?|percentages?)\b|\b(?:ratios?|proportions?|percentages?)\b.{0,45}\b(?:ingredient|formula|formulation|recipe|blend)\b/i;
   const peanut=/\bpeanuts?\b/i;
   // Specific safety and ingredient claims need a relevant source anchor;
