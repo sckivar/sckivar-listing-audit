@@ -70,7 +70,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
-export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, testSourceBudget = null, now = Date.now()}) {
+export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
   let rainforestReserved=false, sourceReserved=false;
@@ -84,7 +84,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     }
     const allowed=await store.reserve(name, providerPeriod, providerCap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
   };
-  if (!await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
+  if (enforceVisitorLimit && !await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
   // Preserve only a validated completed report even if its source is sparse;
   // a legacy score alone must not prevent a search for assessable text.
