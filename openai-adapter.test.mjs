@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {openAI} from './analysis-providers.mjs';
+import {AI_ORDER, Unavailable, firstAvailable} from './fallback.mjs';
+
+assert.deepEqual(AI_ORDER.slice(0,3),['openai','gemini','openrouter']);
+let called=0;
+const adapter=openAI('test-key',async (url,opts)=>{
+ called++;
+ assert.equal(url,'https://api.openai.com/v1/chat/completions');
+ const body=JSON.parse(opts.body);
+ assert.equal(body.model,'gpt-4.1-mini');
+ assert.equal(body.response_format.type,'json_object');
+ assert(!JSON.stringify(body).includes('person@example.com'));
+ return new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}),{status:200});
+});
+await assert.rejects(()=>adapter({title:'Example listing',bullets:[],email:'person@example.com'}),Unavailable);
+assert.equal(called,1);
+const result=await firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable()},gemini:async()=>({score:60,semantic:[],questions:[]})},{},async()=>true,{hedgeMs:1000});
+assert.equal(result.provider,'gemini');
+console.log('OpenAI adapter rejects invalid reports and falls back to Gemini.');

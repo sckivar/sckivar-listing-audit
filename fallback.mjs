@@ -142,7 +142,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
   throw new Unavailable('No configured source is available.');
 }
 export const LISTING_ORDER=Object.freeze(['serpapi','brightdata','rainforest']);
-export const AI_ORDER=Object.freeze(['gemini','openrouter','cloudflare']);
+export const AI_ORDER=Object.freeze(['openai','gemini','openrouter','cloudflare']);
 
 // Prefer a complete, evidence-backed assessment, while retaining the best
 // partial result if every available provider returns limited coverage.

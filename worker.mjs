@@ -4,7 +4,7 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {retrieveListing} from './retrieve.mjs';
 import {serpApi, brightData, brightDataResult, rainforest} from './listing-providers.mjs';
-import {gemini, openRouter, cloudflareAI, cloudflareBinding} from './analysis-providers.mjs';
+import {openAI, gemini, openRouter, cloudflareAI, cloudflareBinding} from './analysis-providers.mjs';
 import {firstAvailable, AI_ORDER, Pending} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 import {submitDetailedAudit} from './audit-submission.mjs';
@@ -23,9 +23,9 @@ import {retryAuditRequests} from './audit-retry.mjs';
 import {analyzeFixture} from './fixture-report.mjs';
 
 async function analyzeListing(env, store, data) {
-  const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+  const ai={}; if(env.OPENAI_KEY)ai.openai=openAI(env.OPENAI_KEY); if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
   const period=new Date().toISOString().slice(0,7);
-  const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
+  const aiCaps={openai:providerAllowance(env,'openai',env.OPENAI_MONTHLY_CAP),gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
   const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
   return {...result.value,version:3};
 }
