@@ -4,10 +4,10 @@ export async function deliverAuditAlert(db,eventId,updateFlag,now=Date.now()) {
  const row=await db.prepare("UPDATE detailed_audit_requests SET alert_state='dispatching',updated_at=? WHERE event_id=? AND state='sent' AND alert_state='pending' RETURNING contact_id,task_id,email").bind(now,eventId).first();
  if(!row){
   const existing=await db.prepare('SELECT state,alert_state,contact_id,task_id,email FROM detailed_audit_requests WHERE event_id=?').bind(eventId).first();
-  // Legacy alerts used the same status. Always verify list membership on a
-  // repeated request; a previous email alert does not prove list enrollment.
+  // Replaying a completed request must not start another list-added event.
+  // The stored status records dispatch, not proof of inbox delivery.
   if(existing?.state==='sent' && existing.alert_state==='sent' && existing.contact_id && existing.task_id){
-   try { return await updateFlag(existing.contact_id,existing.email)==='already_member' ? 'uncertain' : 'sent'; } catch { return 'uncertain'; }
+   return 'sent';
   }
   return existing?.alert_state || 'missing';
  }
