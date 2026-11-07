@@ -25,7 +25,10 @@ let response=await worker.fetch(req(asin,'rules-v5','wrong@example.com'),env);as
 response=await worker.fetch(req(asin,'rules-v5'),env);assert.equal(response.status,409);assert.match((await response.json()).error,/refresh/i);assert.equal(aiCalls,0,'old client cannot spend AI quota');
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM provider_usage').get().n,0,'old client cannot reserve any provider');
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM visitor_allowance').get().n,0,'old client is rejected before the visitor claim');
-response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);
+const background=[];const ctx={waitUntil(work){background.push(work)}};
+response=await worker.fetch(req(asin,'rules-v6'),env,ctx);assert.equal(response.status,200);
+assert.equal(background.length,1,'live analysis continues as background work if the browser disconnects');
+await Promise.all(background);
 const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,9);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
 const usage=sql.prepare('SELECT provider FROM provider_usage').all();assert.equal(Array.from(usage,x=>x.provider).join(','),'ai_cloudflare','saved listing requires no listing-provider calls');
 response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
@@ -37,7 +40,9 @@ response=await worker.fetch(req(sample.asin,null,sampleEmail,sampleToken,'192.0.
 const anchors=sample.bullets.flatMap(x=>[x.slice(0,45),x.slice(65,110)]);
 const sampleOutput={semantic:ids.map((id,i)=>i<9?{id,status:i===2?'partial':'evident',evidence:anchors[i],issue:'Clarify the time needed to apply the strip.'}:{id,status:'not_applicable'}),questions:Array.from({length:10},(_,i)=>({question:`Pneuma buyer question ${i}?`,priority:'must',...(i<5?{status:i===0?'partial':'evident',evidence:anchors[i],issue:'Clarify how long the adhesive lasts during activity.'}:{status:'insufficient'})}))};
 env.CF_AI_MONTHLY_CAP='2';env.AI={run:async()=>{aiCalls++;return {response:JSON.stringify(sampleOutput)}}};
-response=await worker.fetch(req(sample.asin,'rules-v6',sampleEmail,sampleToken,'192.0.2.2'),env);assert.equal(response.status,200,'saved fixture gets an evidence-backed assessment');
+response=await worker.fetch(req(sample.asin,'rules-v6',sampleEmail,sampleToken,'192.0.2.2'),env,ctx);assert.equal(response.status,200,'saved fixture gets an evidence-backed assessment');
+assert.equal(background.length,2,'saved listing analysis is also protected from browser disconnects');
+await Promise.all(background);
 const fixtureReport=(await response.json()).data;assert.equal(fixtureReport.asin,sample.asin);assert.equal(fixtureReport.postalCode,null);assert.ok(fixtureReport.analysis);
 response=await worker.fetch(req(sample.asin,'rules-v6',sampleEmail,sampleToken,'192.0.2.2'),env);assert.equal(response.status,200);assert.equal(aiCalls,2,'saved fixture report is reused without repeating AI');
 assert.equal(Array.from(sql.prepare('SELECT DISTINCT provider FROM provider_usage').all(),x=>x.provider).join(','),'ai_cloudflare','fixture uses no listing-provider credits');

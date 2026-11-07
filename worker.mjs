@@ -37,7 +37,7 @@ export default {
     if (ctx?.waitUntil) ctx.waitUntil(work);
     else await work;
   },
-  async fetch(request, env = {}) {
+  async fetch(request, env = {}, ctx) {
     if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
@@ -51,7 +51,9 @@ export default {
       try {
         const store = new AuditStore(env.AUDIT_DB);
         const saved = await store.fixture(sample.asin) || sample;
-        const data = await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+        const work = analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+        if (ctx?.waitUntil) ctx.waitUntil(work.catch(()=>{}));
+        const data = await work;
         return Response.json({source:'saved_snapshot',data},{headers});
       } catch (error) {
         if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
@@ -136,7 +138,9 @@ export default {
         if(request.headers.get('x-audit-report-version')!=='rules-v6')return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
         try {
           const store=new AuditStore(env.AUDIT_DB);
-          const data=await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+          const work=analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+          if(ctx?.waitUntil)ctx.waitUntil(work.catch(()=>{}));
+          const data=await work;
           return compatibleResponse(data,request.headers.get('x-audit-report-version'),headers);
         } catch(error) {
           if(error instanceof Pending)return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
@@ -163,7 +167,7 @@ export default {
       const analysisJob='analysis:'+asin;
       const analysisLease=await store.beginAnalysisJob(analysisJob);
       if (!analysisLease) throw new Pending('Analysis is already in progress');
-      try {
+      const work=(async()=>{try {
       const cachedAfterLock=await store.cached(asin);
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const analysis=await analyzeListing(env,store,result.data);
@@ -176,7 +180,9 @@ export default {
       if (expiry<=Date.now()) throw new Error('Listing source expired');
       await store.saveCache(asin,full,expiry);
       return compatibleResponse(full,request.headers.get('x-audit-report-version'),headers);
-      } finally { await store.finishAnalysisJob(analysisJob,analysisLease); }
+      } finally { await store.finishAnalysisJob(analysisJob,analysisLease); }})();
+      if(ctx?.waitUntil)ctx.waitUntil(work.catch(()=>{}));
+      return await work;
     } catch(error) {
       if (error instanceof Pending || error?.message==='Source changed during analysis' || error?.message==='Newer source already saved') return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
       if (error?.message === 'Listing allowance reached') return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers});
