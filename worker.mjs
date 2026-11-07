@@ -47,7 +47,7 @@ export default {
       if (env.PREVIEW_SAVED_TEST !== 'true' || request.method !== 'GET') return new Response('Not found', {status:404, headers});
       const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
       if (!authorized) return new Response('Team access required.', {status:401, headers});
-      if (!env.AUDIT_DB || !env.AI) return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers});
+      if (!env.AUDIT_DB || !(env.OPENAI_KEY || env.GEMINI_KEY || env.OPENROUTER_KEY || env.AI || (env.CF_AI_ACCOUNT && env.CF_AI_KEY))) return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers});
       try {
         const store = new AuditStore(env.AUDIT_DB);
         const saved = await store.fixture(sample.asin) || sample;
