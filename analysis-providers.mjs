@@ -158,9 +158,9 @@ export const cloudflareBinding=(binding,timeoutMs=45000)=>async listing=>{
   // the provider may still complete the underlying inference.
   const data=await Promise.race([
    binding.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast',{messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},max_tokens:4096,temperature:0.2}),
-   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('AI timeout')),timeoutMs)})
+   new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Unavailable('TIMEOUT')),timeoutMs)})
   ]);
   const raw=data?.response;
-  return check(typeof raw==='string'?JSON.parse(raw):raw,c);
- }catch{throw new Unavailable()}finally{clearTimeout(timer)}
+  let parsed; try { parsed=typeof raw==='string'?JSON.parse(raw):raw; } catch { throw new Unavailable('BAD_JSON'); } try { return check(parsed,c); } catch { throw new Unavailable('INVALID_ANALYSIS'); }
+ }catch(error){throw error instanceof Unavailable ? error : new Unavailable('NETWORK_OR_RESPONSE')}finally{clearTimeout(timer)}
 };
