@@ -54,6 +54,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
       if (value != null) {
         if (order !== AI_ORDER) return {provider:name,value};
         if (!Number.isInteger(value.score)||value.score<0||value.score>100) value={...value,score:null};
+        if (value.score===null && Number.isInteger(value.candidateScore) && value.candidateScore>=0 && value.candidateScore<=80 && value.scoreCoverage) value={...value,score:value.candidateScore};
         // Log aggregate validation only. Never log prompts, listing text,
         // evidence, identities, credentials, or the provider response body.
         const diagnostics=value.diagnostics;
@@ -97,7 +98,17 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
       if (!(error instanceof Unavailable)) throw error;
     }
   }
-  if (bestScored) return {provider:bestScored.provider,value:limitFindings(bestScored.value)};
+  if (bestScored) {
+    const base=bestScored.value;
+    // A scored primary assessment can have no actionable finding in one
+    // section. Fill only that section with separately validated suggestions.
+    const questions=base.questions?.length?base.questions:[...collectedQuestions.values()].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1));
+    const issueKey=item=>String(item?.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const questionIssues=new Set(questions.map(issueKey).filter(Boolean));
+    const semantic=(base.semantic?.length?base.semantic:[...collectedSemantic.values()]).filter(item=>!questionIssues.has(issueKey(item)));
+    const supplemented=(!base.semantic?.length&&semantic.length>0)||(!base.questions?.length&&questions.length>0);
+    return {provider:bestScored.provider,value:limitFindings({...base,semantic,questions,supplementalSuggestions:supplemented,semanticTotal:base.semantic?.length?base.semanticTotal:semantic.length,questionsTotal:base.questions?.length?base.questionsTotal:questions.length})};
+  }
   if (bestPartial) {
     const dedupeIssues=items=>{const seen=new Set();return items.filter(item=>{const key=String(item.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key)return true;if(seen.has(key))return false;seen.add(key);return true})};
     const semantic=dedupeIssues([...collectedSemantic.values()]), questions=dedupeIssues([...collectedQuestions.values()].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
