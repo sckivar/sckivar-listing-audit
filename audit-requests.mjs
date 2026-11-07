@@ -1,5 +1,5 @@
 // Inactive building block: this module does not expose an HTTP endpoint or
-// contact Apollo on its own. Only a server-generated stable ID may be used.
+// contact Apollo on its own. Only a server-generated stable ID may be used.const DEFAULT_TASK_OWNER='6aca14d06a0f4c0020a845b0';
 export class RequestConflict extends Error {}
 export class InvalidRequest extends Error {}
 
@@ -26,13 +26,13 @@ export class DetailedAuditQueue {
   try { result=await adapter.searchContacts(row.email); }
   catch { await this.transition(eventId,'looking_up','queued',now); return {state:'queued'}; }
   const matches=Array.isArray(result?.contacts) ? result.contacts.filter(c=>[c.email,...(Array.isArray(c.contact_emails)?c.contact_emails.map(e=>e?.email):[])].some(e=>typeof e==='string' && e.trim().toLowerCase()===row.email)) : [];
-  if(result?.complete!==true || matches.length!==1 || !matches[0]?.id || !matches[0]?.owner_id){ await this.transition(eventId,'looking_up','manual_review',now); return {state:'manual_review'}; }
+  if(result?.complete!==true || matches.length!==1 || !matches[0]?.id){ await this.transition(eventId,'looking_up','manual_review',now); return {state:'manual_review'}; }
   const contact=matches[0];
   if(!await this.transition(eventId,'looking_up','dispatching',now,contact.id)) return {state:'already_claimed'};
   // Persist dispatching before the external call. A timeout or crash must be
   // reconciled by a human, never retried blindly (Apollo may have created it).
   try {
-   const taskId=await adapter.createTask({contactId:contact.id,ownerId:contact.owner_id,title:'Requested a free detailed listing audit',note:`Unverified website submission for ASIN ${row.asin}. Confirm the request and follow up in the existing conversation.`});
+   const taskId=await adapter.createTask({contactId:contact.id,ownerId:contact.owner_id || DEFAULT_TASK_OWNER,title:'Requested a free detailed listing audit',note:`Unverified website submission for ASIN ${row.asin}. Confirm the request and follow up in the existing conversation.`});
    if(typeof taskId!=='string'||!taskId.trim()) throw Error('Task confirmation unavailable');
    await this.transition(eventId,'dispatching','sent',now,contact.id,taskId);
    return {state:'sent'};
