@@ -19,8 +19,15 @@ import {verifyAccessAssertion} from './access-verifier.mjs';
 import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
 import {providerAllowance} from './provider-allowance.mjs';
+import {retryAuditRequests} from './audit-retry.mjs';
 
 export default {
+  async scheduled(_event, env = {}, ctx) {
+    if (env.AUDIT_RETRY_ENABLED !== 'true' || env.DETAILED_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.APOLLO_KEY) return;
+    const work = retryAuditRequests({db:env.AUDIT_DB, adapter:apolloAdapter(env.APOLLO_KEY), addToList:outboundAuditList(env.APOLLO_KEY)});
+    if (ctx?.waitUntil) ctx.waitUntil(work);
+    else await work;
+  },
   async fetch(request, env = {}) {
     if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
