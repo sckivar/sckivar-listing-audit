@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
-import worker from './worker.mjs';
+import worker from './worker.mjs';import {DetailedAuditQueue} from './audit-requests.mjs';
 import {createLeadInvite} from './lead-access.mjs';
 const sql=new DatabaseSync(':memory:');
 for(const f of ['audit-request-schema.sql','audit-rate-limit-schema.sql','audit-alert-migration.sql']) sql.exec(await readFile(new URL('./'+f,import.meta.url),'utf8'));
@@ -15,6 +15,6 @@ try {const env={AUDIT_DB:db,DETAILED_AUDIT_ENABLED:'true',AUDIT_IP_SECRET:'test'
 const another=new Request('https://example.test/api/detailed-audit',{method:'POST',headers:{'content-type':'application/json',origin:'https://example.test','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({eventId:'a0a00000-0000-4000-8000-000000000002',firstName:'Test',email:'test@example.test',asin:'B000000002',invite})});
 assert.equal((await worker.fetch(another,env)).status,202,'confirmed Apollo task is acknowledged even if email alert is uncertain');
 assert.equal(tasks,2,'the new request remains attached to the lead');
-assert.equal(sql.prepare("select alert_state from detailed_audit_requests where asin='B000000002'").get().alert_state,'uncertain');
+assert.equal(sql.prepare("select alert_state from detailed_audit_requests where asin='B000000002'").get().alert_state,'uncertain');sql.prepare("update detailed_audit_requests set task_id=NULL where asin='B000000002'").run();assert.equal((await new DetailedAuditQueue(db).process('a0a00000-0000-4000-8000-000000000002',{})).state,'manual_review','do not confirm a task without its recorded ID');
 } finally {globalThis.fetch=original}
 console.log('One click creates one task and adds the matching lead once; retries do not repeat either action.');
