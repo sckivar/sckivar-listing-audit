@@ -69,7 +69,7 @@ export default {
       if (!env.ASSETS || !['/','/listing-readiness','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js','/detailed-audit-init.js','/detailed-audit-button.js'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
       const assetUrl=new URL(request.url); if(assetUrl.pathname==='/')assetUrl.pathname='/listing-readiness';
       const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
-      const h=new Headers(asset.headers);h.set('x-robots-tag','noindex, nofollow, noarchive');h.set('x-content-type-options','nosniff');h.set('referrer-policy','no-referrer');
+      const h=new Headers(asset.headers);h.set('x-robots-tag','noindex, nofollow, noarchive');h.set('x-content-type-options','nosniff');h.set('referrer-policy','no-referrer');h.set('cache-control','no-store');
       return new Response(asset.body,{status:asset.status,headers:h});
     }
     if (request.method !== 'GET') return new Response(JSON.stringify({error:'Method not allowed.'}), {status:405, headers:{...headers,allow:'GET'}});
@@ -101,7 +101,7 @@ export default {
     }
     // Old open tabs cannot render the revised score format. Reject before any
     // source or AI reservation, so a refresh never consumes provider quota.
-    if (request.headers.get('x-audit-report-version')!=='rules-v4') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
+    if (request.headers.get('x-audit-report-version')!=='rules-v5') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
@@ -125,7 +125,12 @@ export default {
       const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
       const full={...result.data,analysis:{...analysis.value,version:3}};
       if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
-      await store.saveCache(asin,full,Date.now()+24*60*60*1000);
+      // Re-analysis may reuse older source facts. Never extend their lifetime
+      // beyond 30 days from the original provider capture.
+      if (!Number.isSafeInteger(full.listingCapturedAt)) throw new Error('Listing capture time unavailable');
+      const expiry=Math.min(Date.now()+24*60*60*1000,full.listingCapturedAt+30*24*60*60*1000);
+      if (expiry<=Date.now()) throw new Error('Listing source expired');
+      await store.saveCache(asin,full,expiry);
       return compatibleResponse(full,request.headers.get('x-audit-report-version'),headers);
       } finally { await store.finishJob(analysisJob); }
     } catch(error) {
