@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {cloudflareBinding} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const listing={title:'Nasal strips for running and sleep',bullets:['Designed for runners and strength athletes.','Comfortable enough for all-night wear.'],textComplete:false};
+const question='Can the strips be used for non-athletic activities?';
+const output={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:i===0?question:`Buyer question ${i}?`,priority:'should',status:i===0?'partial':'insufficient',...(i===0?{evidence:'Designed for runners and strength athletes.',issue:'Clarify if the strips are suitable for non-athletic activities.'}:{})}))};
+const run=cloudflareBinding({run:async()=>({response:JSON.stringify(output)})});
+let result=await run(listing);
+assert.equal(result.questions.some(x=>x.question===question),false);
+const athleticOnly={...listing,title:'Nasal strips for running',bullets:['Designed for runners and strength athletes.']};
+result=await run(athleticOnly);
+assert.equal(result.questions.some(x=>x.question===question),true);
+result=await run({...athleticOnly,bullets:[...athleticOnly.bullets,'Not suitable for use during sleep.']});
+assert.equal(result.questions.some(x=>x.question===question),true);
+console.log('Non-athletic coverage checks passed');
