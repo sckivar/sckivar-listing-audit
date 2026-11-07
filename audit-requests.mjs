@@ -21,7 +21,7 @@ export class DetailedAuditQueue {
  // ID. It must only create a task against an existing contact; no sequence API.
  async process(eventId, adapter, now=Date.now()){
   const row=await this.transition(eventId,'queued','looking_up',now);
-  if(!row) { const existing=await this.db.prepare('SELECT state FROM detailed_audit_requests WHERE event_id=?').bind(eventId).first(); return {state:existing?.state || 'missing'}; }
+  if(!row) { const existing=await this.db.prepare('SELECT state,contact_id,task_id FROM detailed_audit_requests WHERE event_id=?').bind(eventId).first(); if(existing?.state==='sent' && (!existing.contact_id || !existing.task_id)) return {state:'manual_review'}; return {state:existing?.state || 'missing'}; }
   let result;
   try { result=await adapter.searchContacts(row.email); }
   catch { await this.transition(eventId,'looking_up','queued',now); return {state:'queued'}; }
