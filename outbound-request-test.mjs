@@ -13,7 +13,7 @@ const invite=await createLeadInvite('test@example.test','secret',Date.now()+6000
 const req=()=>new Request('https://example.test/api/detailed-audit',{method:'POST',headers:{'content-type':'application/json',origin:'https://example.test','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({eventId:'a0a00000-0000-4000-8000-000000000001',firstName:'Test',email:'test@example.test',asin:'B000000001',invite})});
 try {const env={AUDIT_DB:db,DETAILED_AUDIT_ENABLED:'true',AUDIT_IP_SECRET:'test',APOLLO_KEY:'test',INVITE_SECRET:'secret'};assert.equal((await worker.fetch(req(),env)).status,202);assert.equal((await worker.fetch(req(),env)).status,202);assert.equal(tasks,1);assert.equal(adds,1);assert.equal(sql.prepare('select alert_state from detailed_audit_requests').get().alert_state,'sent'); inList=false; assert.equal((await worker.fetch(req(),env)).status,202); assert.equal(adds,2); assert.equal(tasks,1);
 const another=new Request('https://example.test/api/detailed-audit',{method:'POST',headers:{'content-type':'application/json',origin:'https://example.test','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({eventId:'a0a00000-0000-4000-8000-000000000002',firstName:'Test',email:'test@example.test',asin:'B000000002',invite})});
-assert.equal((await worker.fetch(another,env)).status,503,'existing membership must not claim a new notification');
+assert.equal((await worker.fetch(another,env)).status,202,'confirmed Apollo task is acknowledged even if email alert is uncertain');
 assert.equal(tasks,2,'the new request remains attached to the lead');
 assert.equal(sql.prepare("select alert_state from detailed_audit_requests where asin='B000000002'").get().alert_state,'uncertain');
 } finally {globalThis.fetch=original}
