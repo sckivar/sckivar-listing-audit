@@ -43,15 +43,23 @@ export default {
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     // Private preview check: the saved example only, without listing-provider
     // adapters or Apollo. Access must validate before database or AI access.
-    if (url.pathname === '/team/test-saved-listing') {
+    if (url.pathname === '/team/test-saved-listing' || url.pathname === '/team/test-saved-status') {
       if (env.PREVIEW_SAVED_TEST !== 'true' || request.method !== 'GET') return new Response('Not found', {status:404, headers});
       const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
       if (!authorized) return new Response('Team access required.', {status:401, headers});
       if (!env.AUDIT_DB || !(env.OPENAI_KEY || env.GEMINI_KEY || env.OPENROUTER_KEY || env.AI || (env.CF_AI_ACCOUNT && env.CF_AI_KEY))) return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers});
+      const diagnosticKey = 'fixture-result:' + sample.asin;
+      if (url.pathname === '/team/test-saved-status') {
+        const row = await env.AUDIT_DB.prepare('SELECT snapshot_id, updated_at FROM listing_jobs WHERE asin = ?').bind(diagnosticKey).first();
+        const allowed = /^(SUCCESS|HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS|INSUFFICIENT_EVIDENCE|UNAVAILABLE)$/;
+        return Response.json({status:allowed.test(row?.snapshot_id || '') ? row.snapshot_id : 'NO_RESULT', updatedAt:row?.updated_at || null},{headers});
+      }
+      const recordResult = async code => { await env.AUDIT_DB.prepare("INSERT INTO listing_jobs (asin,state,snapshot_id,updated_at) VALUES (?,'uncertain',?,?) ON CONFLICT(asin) DO UPDATE SET state='uncertain',snapshot_id=excluded.snapshot_id,updated_at=excluded.updated_at").bind(diagnosticKey,code,Date.now()).run(); };
+      const safeFailure = error => /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error?.message||'') ? error.message : error?.message==='Analysis could not be scored' ? 'INSUFFICIENT_EVIDENCE' : 'UNAVAILABLE';
       try {
         const store = new AuditStore(env.AUDIT_DB);
         const saved = await store.fixture(sample.asin) || sample;
-        const work = analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+        const work = analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)}).then(async data=>{await recordResult('SUCCESS');return data;},async error=>{if (!(error instanceof Pending)) await recordResult(safeFailure(error));throw error;});
         if (ctx?.waitUntil) ctx.waitUntil(work.catch(()=>{}));
         const data = await work;
         return Response.json({source:'saved_snapshot',data},{headers});
