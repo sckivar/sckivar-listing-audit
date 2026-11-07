@@ -97,7 +97,7 @@ export default {
     const teamTest=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if (asin === sample.asin) {
       if (env.LIVE_AUDIT_ENABLED === 'true') {
         if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
-        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest,{enforceEmail:env.AUDIT_EMAIL_LIMIT_ENABLED==='true'})) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
+        try { if (env.AUDIT_VISITOR_LIMIT_ENABLED!=='false' && !await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest,{enforceEmail:env.AUDIT_EMAIL_LIMIT_ENABLED==='true'})) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
         catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
       }
       // A missing database, a missing migration or a corrupt row falls back to
@@ -139,7 +139,7 @@ export default {
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',testSourceBudget:sourceTestBudget(env)});
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env)});
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
