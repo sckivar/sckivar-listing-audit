@@ -92,6 +92,11 @@ const check=(out,content)=>{
   const genericNonAthletic=/\b(?:non[- ]athletic|non[- ]sport(?:s|ing)?)\b/i.test(wording);
   const explicitNonAthletic=[content.title,...content.bullets,content.description].some(field=>String(field||'').split(/[.!?;]/).some(sentence=>/\b(?:sleep(?:ing)?|bedtime|overnight|all[- ]night)\b/i.test(sentence)&&!/\b(?:not|never|avoid|unsuitable|cannot|can't|do not|don't)\b/i.test(sentence)));
   if(genericNonAthletic && explicitNonAthletic) {entry.status='insufficient';continue;}
+  const otherSportsQuestion=/\b(?:other|additional|different)\s+(?:sports?|activities)\b.{0,55}\b(?:besides|other than|apart from)\s+running\b/i.test(wording);
+  const statedOtherSport=[content.title,...content.bullets,content.description].some(field=>String(field||'').split(/[.!?;]/).some(sentence=>/\b(?:strength\s+(?:athletes?|training)|weight[- ]?lifting|cycl(?:ing|ists?)|swimm(?:ing|ers?))\b/i.test(sentence)&&!/\b(?:not|never|avoid|unsuitable|cannot|can't|do not|don't|only for running)\b/i.test(sentence)));
+  if(otherSportsQuestion && statedOtherSport) {entry.status='insufficient';continue;}
+  const oxygenEffect=/\b(?:oxygen\s+(?:delivery|saturation|levels?|intake)|blood oxygen)\b/i.test(wording)&&/\b(?:exact|quantif\w*|measur\w*|percent\w*|how\s+(?:much|do|does)|impact|effects?|increase|improve|boost)\b/i.test(wording);
+  if(oxygenEffect) {entry.status='insufficient';continue;}
   const ratio=/\b(?:ingredient|formula|formulation|recipe|blend)\b.{0,45}\b(?:ratios?|proportions?|percentages?)\b|\b(?:ratios?|proportions?|percentages?)\b.{0,45}\b(?:ingredient|formula|formulation|recipe|blend)\b/i;
   const peanut=/\bpeanuts?\b/i;
   // Specific safety and ingredient claims need a relevant source anchor;
