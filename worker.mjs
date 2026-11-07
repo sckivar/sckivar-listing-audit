@@ -77,7 +77,7 @@ export default {
         try { updater=outboundAuditList(env.APOLLO_KEY); }
         catch { return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers}); }
         const alert=await deliverAuditAlert(env.AUDIT_DB,eventId,updater);
-        if(alert!=='sent') return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers});
+        if(alert!=='sent') console.warn('Audit task saved; email alert needs review');
       }
       return response;
     }
