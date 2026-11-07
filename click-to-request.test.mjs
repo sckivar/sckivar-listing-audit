@@ -27,13 +27,14 @@ try {
   const score=await worker.fetch(new Request(`https://audit.example.test/api/listing-readiness?asin=${sample.asin}`,{headers}),env);
   assert.equal(score.status,200);assert.equal((await score.json()).data.historicalSnapshot,true);
   assert.equal(tasks,0);assert.equal(additions,0,'viewing a report never alerts Apollo');
-  let click,confirmed=0,requests=0,errors=[];
+  let click,confirmed=0,requests=0,errors=[],background=[];
   const fields={'first-name':{value:'Test'},'lead-email':{value:email,validity:{valid:true}},asin:{value:sample.asin}};
   const document={location:{href:`https://audit.example.test/?invite=${invite}`},getElementById:id=>fields[id],addEventListener:(_type,handler)=>{click=handler;}};
-  installDetailedAuditButton({document,makeId:()=> 'a0a00000-0000-4000-8000-000000000001',onSuccess:()=>confirmed++,onError:error=>errors.push(error),fetcher:async(path,options)=>{requests++;return worker.fetch(new Request('https://audit.example.test'+path,{...options,headers:{...options.headers,origin:'https://audit.example.test','CF-Connecting-IP':'192.0.2.1'}}),env);}});
+  installDetailedAuditButton({document,makeId:()=> 'a0a00000-0000-4000-8000-000000000001',onSuccess:()=>confirmed++,onError:error=>errors.push(error),fetcher:async(path,options)=>{requests++;return worker.fetch(new Request('https://audit.example.test'+path,{...options,headers:{...options.headers,origin:'https://audit.example.test','CF-Connecting-IP':'192.0.2.1'}}),env,{waitUntil:work=>background.push(work)});}});
   const report={dataset:{auditAsin:sample.asin,auditEmail:email}};
   const button={closest:()=>report,setAttribute(){},removeAttribute(){}};
   const event={target:{closest:()=>button},preventDefault(){}};
   await click(event);await click(event);
   assert.equal(tasks,1);assert.equal(additions,1);assert.equal(requests,1,'a confirmed request is not sent again');assert.equal(confirmed,2);assert.deepEqual(errors,[]);
+  assert.equal(background.length,1,'only the audit request starts protected delivery');await Promise.all(background);
 } finally {globalThis.fetch=prior;}

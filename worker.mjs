@@ -89,6 +89,7 @@ export default {
       if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
       const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
       if(response.status===202){
+        const deliveryWork=(async()=>{
         const {eventId}=await response.clone().json();
         const delivery=await new DetailedAuditQueue(env.AUDIT_DB).process(eventId,apolloAdapter(env.APOLLO_KEY));
         if(delivery.state!=='sent') return Response.json({error:'We could not confirm your request. Please try again later.'},{status:503,headers});
@@ -99,6 +100,10 @@ export default {
         // The Apollo task is confirmed above. Keep uncertain email delivery in
         // the alert ledger, but acknowledge the saved request to avoid duplicates.
         if(alert!=='sent') console.warn('Audit task saved; email alert needs review');
+        return response;
+        })();
+        if(ctx?.waitUntil)ctx.waitUntil(deliveryWork.catch(()=>{}));
+        return await deliveryWork;
       }
       return response;
     }
