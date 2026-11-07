@@ -16,10 +16,12 @@ export function installDetailedAuditButton({document, fetcher=fetch, makeId=()=>
   if(!invite){onError('Please use the link from your Sckivar email.');return;}
   const identity=JSON.stringify([firstName,email.toLowerCase(),asin,invite]);
   if(!submission||submission.identity!==identity)submission={identity,eventId:makeId()};
+  if(submission.confirmed){onSuccess();return;}
   pending=true;button.setAttribute('aria-busy','true');
   try {
    const response=await fetcher('/api/detailed-audit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({firstName,email,asin,invite,eventId:submission.eventId})});
    const result=await response.json();if(!response.ok||result.accepted!==true)throw Error('Request not saved');
+   submission.confirmed=true;
    onSuccess();
   } catch {onError('We could not send your request. Please try again.');}
   finally {pending=false;button.removeAttribute('aria-busy');}
