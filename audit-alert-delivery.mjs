@@ -7,7 +7,7 @@ export async function deliverAuditAlert(db,eventId,updateFlag,now=Date.now()) {
   // Legacy alerts used the same status. Always verify list membership on a
   // repeated request; a previous email alert does not prove list enrollment.
   if(existing?.state==='sent' && existing.alert_state==='sent' && existing.contact_id && existing.task_id){
-   try { await updateFlag(existing.contact_id,existing.email); return 'sent'; } catch { return 'uncertain'; }
+   try { return await updateFlag(existing.contact_id,existing.email)==='already_member' ? 'uncertain' : 'sent'; } catch { return 'uncertain'; }
   }
   return existing?.alert_state || 'missing';
  }
