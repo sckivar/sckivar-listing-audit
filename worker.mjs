@@ -57,7 +57,8 @@ export default {
         return Response.json({source:'saved_snapshot',data},{headers});
       } catch (error) {
         if (error instanceof Pending) return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
-        return Response.json({error:'Saved listing analysis is unavailable.'},{status:503,headers});
+        const safeCode=/^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error?.message||'') ? error.message : error?.message==='Analysis could not be scored' ? 'INSUFFICIENT_EVIDENCE' : 'UNAVAILABLE';
+        return Response.json({error:'Saved listing analysis is unavailable.',code:safeCode},{status:503,headers});
       }
     }
     if (url.pathname === '/team' || url.pathname === '/team-invite' || url.pathname === '/team/invite.js') {

@@ -19,4 +19,5 @@ const badJson=openAI('test-key',async()=>new Response(JSON.stringify({choices:[{
 await assert.rejects(()=>badJson({title:'Example listing',bullets:[]}),{name:'Error',message:'BAD_JSON'});
 const result=await firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable()},gemini:async()=>({score:60,semantic:[],questions:[]})},{},async()=>true,{hedgeMs:1000});
 assert.equal(result.provider,'gemini');
+await assert.rejects(()=>firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable('INVALID_ANALYSIS')}},{},async()=>true),{message:'INVALID_ANALYSIS'});
 console.log('OpenAI adapter rejects invalid reports and falls back to Gemini.');

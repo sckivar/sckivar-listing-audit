@@ -6,7 +6,7 @@ export class Pending extends Error {
 export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
 export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000}={}) {
-  let bestPartial=null, bestScored=null;
+  let bestPartial=null, bestScored=null, lastAiFailure=null;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
   const collectedSemantic = new Map(), collectedQuestions = new Map();
   // Product sources remain strictly sequential: hedging only applies to AI.
@@ -94,6 +94,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
       }
     } catch (error) {
       if (error instanceof Pending) throw error;
+      if (order === AI_ORDER && /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error.message)) lastAiFailure=error.message;
       if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error.message) ? error.message : 'UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
@@ -139,7 +140,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
     const questionsTotal=!combined&&Number.isInteger(bestPartial.value.questionsTotal)?bestPartial.value.questionsTotal:questions.length;
     return {provider:bestPartial.provider,value:{...bestPartial.value,score:combined?null:bestPartial.value.score,semantic:semantic.slice(0,3),semanticTotal,questions:questions.slice(0,3),questionsTotal}};
   }
-  throw new Unavailable('No configured source is available.');
+  throw new Unavailable(order === AI_ORDER && lastAiFailure ? lastAiFailure : 'No configured source is available.');
 }
 export const LISTING_ORDER=Object.freeze(['serpapi','brightdata','rainforest']);
 export const AI_ORDER=Object.freeze(['openai','gemini','openrouter','cloudflare']);
