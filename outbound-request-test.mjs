@@ -5,7 +5,7 @@ import worker from './worker.mjs';
 import {createLeadInvite} from './lead-access.mjs';
 const sql=new DatabaseSync(':memory:');
 for(const f of ['audit-request-schema.sql','audit-rate-limit-schema.sql','audit-alert-migration.sql']) sql.exec(await readFile(new URL('./'+f,import.meta.url),'utf8'));
-const db={prepare(q){let values=[];return {bind(...x){values=x;return this},async first(){return sql.prepare(q).get(...values)||null},async run(){return sql.prepare(q).run(...values)}}}};
+const db={prepare(q){let values=[];return {bind(...x){values=x;return this},async first(){return sql.prepare(q).get(...values)||null},async run(){return sql.prepare(q).run(...values)},async all(){return {results:sql.prepare(q).all(...values)}}}}};
 const id='0123456789abcdef01234568', list='6aecb40b974271001c51441f';let inList=false,tasks=0,adds=0;
 const original=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{const u=String(url);if(u.endsWith('/contacts/search'))return Response.json({contacts:[{id,owner_id:'owner',email:'test@example.test',label_ids:inList?[list]:[]}],pagination:{total_pages:1}});if(u.endsWith('/tasks')){tasks++;return Response.json({task:{id:'task'}})}if(u.endsWith('/labels/add_entity_ids_to_label_names')){adds++;inList=true;return Response.json({})}throw Error('Unexpected request')};
