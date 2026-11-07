@@ -20,6 +20,15 @@ import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
 import {providerAllowance} from './provider-allowance.mjs';
 import {retryAuditRequests} from './audit-retry.mjs';
+import {analyzeFixture} from './fixture-report.mjs';
+
+async function analyzeListing(env, store, data) {
+  const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+  const period=new Date().toISOString().slice(0,7);
+  const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
+  const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
+  return {...result.value,version:3};
+}
 
 export default {
   async scheduled(_event, env = {}, ctx) {
@@ -88,7 +97,7 @@ export default {
     const teamTest=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if (asin === sample.asin) {
       if (env.LIVE_AUDIT_ENABLED === 'true') {
         if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
-        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest)) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
+        try { if (!await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest,{enforceEmail:env.AUDIT_EMAIL_LIMIT_ENABLED==='true'})) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
         catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
       }
       // A missing database, a missing migration or a corrupt row falls back to
@@ -104,11 +113,22 @@ export default {
               fixture.source_postal_code === null) saved = fixture;
         } catch { /* fall back to the embedded fixture */ }
       }
+      if(env.LIVE_AUDIT_ENABLED==='true') {
+        if(request.headers.get('x-audit-report-version')!=='rules-v6')return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
+        try {
+          const store=new AuditStore(env.AUDIT_DB);
+          const data=await analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
+          return compatibleResponse(data,request.headers.get('x-audit-report-version'),headers);
+        } catch(error) {
+          if(error instanceof Pending)return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
+          return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
+        }
+      }
       return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});
     }
     // Old open tabs cannot render the revised score format. Reject before any
     // source or AI reservation, so a refresh never consumes provider quota.
-    if (request.headers.get('x-audit-report-version')!=='rules-v5') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
+    if (request.headers.get('x-audit-report-version')!=='rules-v6') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
@@ -119,18 +139,15 @@ export default {
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,testSourceBudget:sourceTestBudget(env)});
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',testSourceBudget:sourceTestBudget(env)});
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       if (!await store.beginJob(analysisJob)) throw new Pending('Analysis is already in progress');
       try {
       const cachedAfterLock=await store.cached(asin);
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
-      const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
-      const period=new Date().toISOString().slice(0,7);
-      const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
-      const analysis=await firstAvailable(AI_ORDER,ai,result.data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
-      const full={...result.data,analysis:{...analysis.value,version:3}};
+      const analysis=await analyzeListing(env,store,result.data);
+      const full={...result.data,analysis};
       if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
       // Re-analysis may reuse older source facts. Never extend their lifetime
       // beyond 30 days from the original provider capture.

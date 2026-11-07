@@ -12,6 +12,11 @@ export async function deliverAuditAlert(db,eventId,updateFlag,now=Date.now()) {
   return existing?.alert_state || 'missing';
  }
  if(!row.contact_id || !row.task_id) { await db.prepare("UPDATE detailed_audit_requests SET alert_state='uncertain',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'uncertain'; }
- try { await updateFlag(row.contact_id,row.email); } catch { await db.prepare("UPDATE detailed_audit_requests SET alert_state='uncertain',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'uncertain'; }
+ try {
+  const outcome=await updateFlag(row.contact_id,row.email);
+  // Existing membership cannot fire a new list-added event. Keep the task,
+  // but do not label its team notification as delivered without evidence.
+  if(outcome==='already_member') throw Error('No new list-added event');
+ } catch { await db.prepare("UPDATE detailed_audit_requests SET alert_state='uncertain',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'uncertain'; }
  await db.prepare("UPDATE detailed_audit_requests SET alert_state='sent',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'sent';
 }

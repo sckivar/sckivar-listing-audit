@@ -70,7 +70,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
-export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, testSourceBudget = null, now = Date.now()}) {
+export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, testSourceBudget = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
   let rainforestReserved=false, sourceReserved=false;
@@ -84,7 +84,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     }
     const allowed=await store.reserve(name, providerPeriod, providerCap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
   };
-  if (!await claimListingForIp(request, asin, ipSecret, store, teamTest)) throw new Error('Listing allowance reached');
+  if (!await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
   // Preserve only a validated completed report even if its source is sparse;
   // a legacy score alone must not prevent a search for assessable text.
@@ -96,8 +96,9 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   for (const name of LISTING_ORDER) {
     if (typeof adapters[name] !== 'function') continue;
     validatedAdapters[name] = async input => {
-      let data = await adapters[name](input);
-      if(name==='serpapi' && !hasAssessableText(data))data=await supplementCreative(data,asin,adapters,reserveSource,now,true);
+      const data = await adapters[name](input);
+      // A sparse primary response is not a completed listing. Try the next
+      // provider in the configured order before spending Rainforest credits.
       if (!hasAssessableText(data)) throw new Unavailable('Provider returned insufficient listing text');
       return data;
     };

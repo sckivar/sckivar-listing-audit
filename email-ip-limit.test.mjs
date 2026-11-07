@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {AuditStore} from './store.mjs';
+import {claimListingForIp} from './visitor-limit.mjs';
+const sqlite=new DatabaseSync(':memory:'); sqlite.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
+const db={prepare(sql){let args=[];return {bind(...a){args=a;return this},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {results:sqlite.prepare(sql).all(...args)}}}}};
+const store=new AuditStore(db), secret='s'.repeat(40), opts={enforceEmail:true};
+const req=(ip,email)=>new Request('https://audit.example.test/',{headers:{'CF-Connecting-IP':ip,'x-audit-email':email}});
+assert.equal(await claimListingForIp(req('192.0.2.1','Person@Example.com'),'B000000001',secret,store,false,opts),true);
+assert.equal(await claimListingForIp(req('192.0.2.1','person@example.com'),'B000000001',secret,store,false,opts),true,'same listing is idempotent');
+assert.equal(await claimListingForIp(req('192.0.2.2','person@example.com'),'B000000002',secret,store,false,opts),false,'email cannot obtain another listing on a new IP');
+assert.equal(await claimListingForIp(req('192.0.2.1','different@example.com'),'B000000002',secret,store,false,opts),false,'IP cannot obtain another listing using another email');
+assert.equal(await claimListingForIp(req('192.0.2.2','different@example.com'),'B000000001',secret,store,false,opts),true,'another visitor may use the same listing');
+assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM visitor_allowance').get().n,4,'failed pair claims insert neither identifier');
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM visitor_allowance WHERE identity_key LIKE '%@%'").get().n,0,'email addresses are not stored directly');
+console.log('Optional email and IP limit uses atomic, private identifiers.');

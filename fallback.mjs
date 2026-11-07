@@ -100,14 +100,30 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
   }
   if (bestScored) {
     const base=bestScored.value;
-    // A scored primary assessment can have no actionable finding in one
-    // section. Fill only that section with separately validated suggestions.
-    const questions=base.questions?.length?base.questions:[...collectedQuestions.values()].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1));
+    // A fully scored primary assessment may have no actionable finding in
+    // one section. Separately validated suggestions from another model can
+    // fill that section; the score remains the primary assessment's score.
     const issueKey=item=>String(item?.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-    const questionIssues=new Set(questions.map(issueKey).filter(Boolean));
-    const semantic=(base.semantic?.length?base.semantic:[...collectedSemantic.values()]).filter(item=>!questionIssues.has(issueKey(item)));
-    const supplemented=(!base.semantic?.length&&semantic.length>0)||(!base.questions?.length&&questions.length>0);
-    return {provider:bestScored.provider,value:limitFindings({...base,semantic,questions,supplementalSuggestions:supplemented,semanticTotal:base.semantic?.length?base.semanticTotal:semantic.length,questionsTotal:base.questions?.length?base.questionsTotal:questions.length})};
+    const questionKey=item=>String(item?.question||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const mergeDistinct=(primary,extras,key,excluded=new Set())=>{
+      const result=[], seen=new Set(), issues=new Set(excluded);
+      for(const item of [...primary,...extras]) {
+        const identity=key(item), issue=issueKey(item);
+        if(!identity || !issue || seen.has(identity) || issues.has(issue)) continue;
+        seen.add(identity); issues.add(issue); result.push(item);
+      }
+      return result;
+    };
+    // A backup's finding must not contradict a check the scored assessment
+    // already found evident. Treat such disagreement as uncertainty.
+    const evidentQuestions=new Set((base.assessmentStatuses?.questions||[]).filter(x=>x.status==='evident'||x.status==='not_applicable').map(questionKey));
+    const questionExtras=[...collectedQuestions.values()].filter(item=>!evidentQuestions.has(questionKey(item))).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1));
+    const semanticExtras=[...collectedSemantic.values()].filter(item=>!['evident','not_applicable'].includes(base.assessmentStatuses?.semantic?.[item.id]));
+    const questions=mergeDistinct(base.questions||[],questionExtras,questionKey);
+    const semantic=mergeDistinct(base.semantic||[],semanticExtras,item=>item?.id,new Set(questions.slice(0,3).map(issueKey).filter(Boolean)));
+    const semanticAdded=semantic.slice(0,3).some(item=>!(base.semantic||[]).includes(item));
+    const questionAdded=questions.slice(0,3).some(item=>!(base.questions||[]).includes(item));
+    return {provider:bestScored.provider,value:limitFindings({...base,semantic,questions,supplementalSuggestions:semanticAdded||questionAdded,semanticTotal:semanticAdded?semantic.length:base.semanticTotal,questionsTotal:questionAdded?questions.length:base.questionsTotal})};
   }
   if (bestPartial) {
     const dedupeIssues=items=>{const seen=new Set();return items.filter(item=>{const key=String(item.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key)return true;if(seen.has(key))return false;seen.add(key);return true})};
