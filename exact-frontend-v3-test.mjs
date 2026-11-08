@@ -19,6 +19,7 @@ const render=async (version,id='B000000001',saved=false,overrides={},creative={}
  return {text:elements.report.rendered?allText(elements.report.rendered).join(' '):elements.message.textContent,reveals,gauge:elements.report.rendered&&find(elements.report.rendered,'gauge')};
 };
 let view=await render(3);assert.match(view.text,/Your Listing Readiness Score/);assert.match(view.text,/OUT OF 100/);assert.doesNotMatch(view.text,/OUT OF 80|Initial Text Score|Preliminary score based|applicable buyer questions/);assert.equal(view.reveals[0].score,68);assert.equal(view.reveals[0].maximum,100);assert.equal(view.gauge.attrs['aria-label'],'Sckivar readiness score: 68 out of 100');assert.match(view.gauge.style.background,/68%/,'initial ring represents 68/100');
+view=await render(3,'B000000001',false,{analysisRevision:13});assert.match(view.text,/Your Listing Readiness Score/);assert.match(view.text,/Clarify timing/);assert.match(view.text,/How long\?/);assert.equal(view.reveals[0].score,68,'the current AI revision reaches the report');
 view=await render(3,'B000000001',false,{supplementalSuggestions:true});assert.match(view.text,/additional opportunities are assessed separately/);
 view=await render(3,'B000000001',false,{analysisRevision:7});assert.match(view.text,/could not be verified/);assert.equal(view.reveals.length,0,'old assessment revision is not rendered');
 view=await render(2);assert.match(view.text,/could not be verified/);assert.equal(view.reveals.length,0,'stale-version score is not rendered');
