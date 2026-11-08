@@ -25,22 +25,4 @@ export async function analyzeFixture({fixture,db,store,analyze,now=Date.now()}) 
     return await read() || result;
   } finally {await store.finishAnalysisJob(job,lease);}
 }
-
-// Remove older, generic generated suffixes from semantic findings at read time.
-const oldExplanations=[
-  'A more specific timeframe can help shoppers decide whether it fits their planned activity.',
-  'Clear quantity information helps shoppers compare options and decide how much they need.',
-  'Clear guidance can help shoppers plan how to use the product during a longer activity.',
-  'Clear guidance can help shoppers decide whether the product fits where they plan to use it.',
-  'Clearer guidance can help shoppers with sensitive skin decide whether the product suits their needs.',
-  'A clearer explanation can help shoppers understand how that claim relates to their intended use.'
-];
-export function presentFixture(payload) {
-  const analysis=payload?.analysis;
-  if (!Array.isArray(analysis?.semantic)) return payload;
-  return {...payload,analysis:{...analysis,semantic:analysis.semantic.map(item=>{
-    if(typeof item?.issue!=='string') return item;
-    const suffix=oldExplanations.find(text=>item.issue.endsWith(' '+text));
-    return suffix ? {...item,issue:item.issue.slice(0,-suffix.length-1).trimEnd()} : item;
-  })}};
-}
+export function presentFixture(payload) { return payload; }
