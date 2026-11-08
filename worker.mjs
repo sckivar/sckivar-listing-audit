@@ -22,6 +22,7 @@ import {providerAllowance} from './provider-allowance.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 import {retryAuditRequests} from './audit-retry.mjs';
 import {analyzeFixture} from './fixture-report.mjs';
+import {analyzeCachedPreview} from './cached-preview.mjs';
 
 async function analyzeListing(env, store, data) {
   const ai={}; if(env.OPENAI_KEY)ai.openai=openAI(env.OPENAI_KEY); if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
@@ -56,7 +57,11 @@ export default {
       const authorized = await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'), {issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
       if (!authorized) return new Response('Team access required.', {status:401, headers});
       if (!env.AUDIT_DB || !(env.OPENAI_KEY || env.GEMINI_KEY || env.OPENROUTER_KEY || env.AI || (env.CF_AI_ACCOUNT && env.CF_AI_KEY))) return Response.json({error:'Saved listing test is unavailable.'},{status:503,headers});
-      const diagnosticKey = 'fixture-result:' + sample.asin;
+      // An optional ASIN selects only an already-cached source. Neither this
+      // route nor its status route can call a listing provider or Apollo.
+      const requested=(url.searchParams.get('asin')||sample.asin).trim().toUpperCase();
+      if(!/^[A-Z0-9]{10}$/.test(requested))return Response.json({error:'Invalid saved listing.'},{status:400,headers});
+      const diagnosticKey = 'fixture-result:' + requested;
       if (url.pathname === '/team/test-saved-status') {
         const row = await env.AUDIT_DB.prepare('SELECT snapshot_id, updated_at FROM listing_jobs WHERE asin = ?').bind(diagnosticKey).first();
         const allowed = /^(SUCCESS|HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS|INSUFFICIENT_EVIDENCE|UNAVAILABLE)$/;
@@ -66,8 +71,10 @@ export default {
       const safeFailure = error => /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error?.message||'') ? error.message : error?.message==='Analysis could not be scored' ? 'INSUFFICIENT_EVIDENCE' : 'UNAVAILABLE';
       try {
         const store = new AuditStore(env.AUDIT_DB);
-        const saved = await store.fixture(sample.asin) || sample;
-        const work = analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)}).then(async data=>{await recordResult('SUCCESS');return data;},async error=>{if (!(error instanceof Pending)) await recordResult(safeFailure(error));throw error;});
+        const work = (requested===sample.asin
+          ? analyzeFixture({fixture:await store.fixture(sample.asin)||sample,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)})
+          : analyzeCachedPreview({asin:requested,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)}))
+          .then(async data=>{await recordResult('SUCCESS');return data;},async error=>{if (!(error instanceof Pending)) await recordResult(safeFailure(error));throw error;});
         if (ctx?.waitUntil) ctx.waitUntil(work.catch(()=>{}));
         const data = await work;
         return Response.json({source:'saved_snapshot',data},{headers});
