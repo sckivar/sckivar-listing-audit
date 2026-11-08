@@ -1,5 +1,5 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 14;
+export const ANALYSIS_REVISION = 15;
 // Validate score coverage before returning a customer report.
 export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
@@ -13,7 +13,7 @@ export function hasCompletedAnalysis(analysis) {
     analysis.score===Math.round(analysis.textScore*0.8)&&
     (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
     analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&analysis.scoreMethod==='preliminary-80-v1'&&
-    validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
+    validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&analysis.semantic.length>0&&Array.isArray(analysis.questions)&&analysis.questions.length>0&&
     true;
 }
 export function compatibleReport(data, version) {
