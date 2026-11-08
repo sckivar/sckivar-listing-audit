@@ -49,7 +49,15 @@ export function scopedScore({semantic,questions,sourceFields}) {
   const unique=a=>independentAnchors(a,sources);
   const coverage=a=>({assessed:eligible(a).length,applicable:a.length-a.filter(x=>x.status==='not_applicable').length,unknown:a.filter(x=>x.status==='insufficient').length});
   const basis={semantic:coverage(sem),questions:coverage(ques),semanticDistinctExcerpts:unique(s),questionDistinctExcerpts:unique(q)};
-  const enoughSemantic=s.length>=8 ? unique(s)>=4 && unique(q)>=4 : s.length===7 && unique(s)>=5 && unique(q)>=5; if(!enoughSemantic || q.length<5) return {score:null,basis,label:'Score unavailable'};
+  const semAnchors=basis.semanticDistinctExcerpts, questionAnchors=basis.questionDistinctExcerpts;
+  // A slightly narrower semantic assessment is eligible only when both
+  // sections each rest on five independent excerpts. Unknowns stay excluded.
+  const enoughSemantic = s.length>=8 ? semAnchors>=4 && questionAnchors>=4 : s.length===7 && semAnchors>=5 && questionAnchors>=5;
+  // Four independently supported questions can produce a narrower, clearly
+  // scoped score only when the semantic side is especially well supported.
+  // Unknown checks remain excluded rather than scored as defects.
+  const enoughQuestions=q.length>=5 || (q.length===4 && s.length>=9 && semAnchors>=6 && questionAnchors>=4);
+  if(!enoughSemantic || !enoughQuestions) return {score:null,basis,label:'Score unavailable'};
   const value=x=>x.status==='evident'?1:x.status==='partial'?0.5:0;
   const ratio=(items,weight)=>items.reduce((n,x)=>n+value(x)*weight(x),0)/items.reduce((n,x)=>n+weight(x),0);
   const score=Math.round(50*ratio(s,x=>WEIGHTS[x.id])+50*ratio(q,x=>x.priority==='must'?2:1));

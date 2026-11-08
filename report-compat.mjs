@@ -5,7 +5,7 @@ export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
   const group=(x,max,min)=>x&&Number.isInteger(x.assessed)&&Number.isInteger(x.applicable)&&Number.isInteger(x.unknown)&&x.assessed>=min&&x.assessed<=x.applicable&&x.applicable<=max&&x.unknown===x.applicable-x.assessed;
   const anchors=(n,assessed)=>Number.isInteger(n)&&n>=4&&n<=assessed;
-  return Boolean(group(coverage.semantic,11,7)&&group(coverage.questions,10,5)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(coverage.semantic.assessed>=8||(coverage.semanticDistinctExcerpts>=5&&coverage.questionDistinctExcerpts>=5))); 
+  return Boolean(group(coverage.semantic,11,7)&&group(coverage.questions,10,4)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(coverage.semantic.assessed>=8||(coverage.semanticDistinctExcerpts>=5&&coverage.questionDistinctExcerpts>=5))&&(coverage.questions.assessed>=5||(coverage.semantic.assessed>=9&&coverage.semanticDistinctExcerpts>=6))); 
 };
 export function hasCompletedAnalysis(analysis) {
   return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=80&&
