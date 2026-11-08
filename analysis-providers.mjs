@@ -45,7 +45,7 @@ const requestBody=(listing)=>{
  const filteredDescription=clean(description), filteredSupplement=clean(supplement);
  const filteredBullets=rawBullets.map(clean);
  const unchanged=(raw,filtered)=>filtered===raw.trim();
- return {title:String(listing.title||'').slice(0,2000),bullets:filteredBullets.filter(Boolean).map(x=>x.slice(0,2000)),description:[filteredDescription.slice(0,6000),filteredSupplement.slice(0,6000)].filter(Boolean).join('\n').slice(0,12000),textComplete:listing.textComplete===true&&unchanged(description,filteredDescription)&&unchanged(supplement,filteredSupplement)&&rawBullets.every((x,i)=>unchanged(x,filteredBullets[i]))};
+ return {title:String(listing.title||'').slice(0,2000),bullets:filteredBullets.filter(Boolean).map(x=>x.slice(0,2000)),description:[filteredDescription.slice(0,6000),filteredSupplement.slice(0,6000)].filter(Boolean).join('\n').slice(0,12000),textComplete:listing.textComplete===true&&String(listing.title||'').length<=2000&&(!Array.isArray(listing.bullets)||listing.bullets.filter(x=>typeof x==='string').length<=20)&&filteredBullets.every(x=>x.length<=2000)&&filteredDescription.length<=6000&&filteredSupplement.length<=6000&&(filteredDescription.length+filteredSupplement.length+(filteredDescription&&filteredSupplement?1:0))<=12000&&unchanged(description,filteredDescription)&&unchanged(supplement,filteredSupplement)&&rawBullets.every((x,i)=>unchanged(x,filteredBullets[i]))};
 };
 const check=(out,content)=>{
  if(!Array.isArray(out?.semantic)||out.semantic.length!==11||!Array.isArray(out.questions)||out.questions.length!==10)throw new Unavailable();
