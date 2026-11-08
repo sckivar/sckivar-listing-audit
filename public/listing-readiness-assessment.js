@@ -59,7 +59,7 @@ function assess(input){
  const basic=modules.length>0 && input.aPlusModulesComplete===true && modules.every(m=>basicKinds.has(m.kind));
  const moduleType=premium?'premium':basic?'basic':null;
  const declaredType=['premium','basic'].includes(input.aPlusType)?input.aPlusType:null;
- const contradictory=(moduleType&&declaredType&&moduleType!==declaredType)||(input.aPlus===false&&(moduleType||declaredType));
+ const contradictory=(moduleType&&declaredType&&moduleType!==declaredType)||(input.aPlus===false&&(modules.some(m=>premiumKinds.has(m.kind)||basicKinds.has(m.kind))||declaredType));
  const plusType=contradictory?'unknown':(moduleType||declaredType||'unknown');
  const plusPresent=contradictory?null:input.aPlus;
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
