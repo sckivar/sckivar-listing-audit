@@ -38,7 +38,7 @@ export default {
     else await work;
   },
   async fetch(request, env = {}, ctx) {
-    if (env.PREVIEW_DISABLED === 'true') return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
+    if (env.PREVIEW_DISABLED === 'true' && !(env.PREVIEW_SAVED_TEST === 'true' && ['/team/test-saved-listing','/team/test-saved-status'].includes(new URL(request.url).pathname))) return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     // Private preview check: the saved example only, without listing-provider
