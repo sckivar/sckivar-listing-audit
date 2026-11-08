@@ -19,6 +19,7 @@ import {verifyAccessAssertion} from './access-verifier.mjs';
 import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
 import {providerAllowance} from './provider-allowance.mjs';
+import {safeCreativeEvidence} from './creative-provenance.mjs';
 import {retryAuditRequests} from './audit-retry.mjs';
 import {analyzeFixture} from './fixture-report.mjs';
 
@@ -32,14 +33,21 @@ async function analyzeListing(env, store, data) {
 
 export default {
   async scheduled(_event, env = {}, ctx) {
-    if (env.PREVIEW_DISABLED === 'true' || env.AUDIT_RETRY_ENABLED !== 'true' || env.DETAILED_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.APOLLO_KEY) return;
+    // Branch previews share the production database binding. Never let a
+    // disabled preview run background Apollo retries against production data.
+    if (env.PREVIEW_DISABLED === 'true') return;
+    if (env.AUDIT_RETRY_ENABLED !== 'true' || env.DETAILED_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.APOLLO_KEY) return;
     const work = retryAuditRequests({db:env.AUDIT_DB, adapter:apolloAdapter(env.APOLLO_KEY), addToList:outboundAuditList(env.APOLLO_KEY)});
     if (ctx?.waitUntil) ctx.waitUntil(work);
     else await work;
   },
   async fetch(request, env = {}, ctx) {
-    if (env.PREVIEW_DISABLED === 'true' && !(env.PREVIEW_SAVED_TEST === 'true' && ['/team/test-saved-listing','/team/test-saved-status'].includes(new URL(request.url).pathname))) return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const url = new URL(request.url);
+    // A disabled preview remains closed except for the explicitly enabled,
+    // Cloudflare Access-protected saved-fixture diagnostics below. Those
+    // routes never invoke listing providers or Apollo.
+    const isSavedDiagnostic=env.PREVIEW_SAVED_TEST==='true' && (url.pathname==='/team/test-saved-listing'||url.pathname==='/team/test-saved-status');
+    if (env.PREVIEW_DISABLED === 'true' && !isSavedDiagnostic) return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
     // Private preview check: the saved example only, without listing-provider
     // adapters or Apollo. Access must validate before database or AI access.
@@ -177,12 +185,13 @@ export default {
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env)});
+      result.data=safeCreativeEvidence(result.data);
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       const analysisLease=await store.beginAnalysisJob(analysisJob);
       if (!analysisLease) throw new Pending('Analysis is already in progress');
       const work=(async()=>{try {
-      const cachedAfterLock=await store.cached(asin);
+      const cachedAfterLock=safeCreativeEvidence(await store.cached(asin));
       if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const analysis=await analyzeListing(env,store,result.data);
       const full={...result.data,analysis};
