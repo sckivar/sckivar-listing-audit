@@ -18,6 +18,13 @@ const weightQualifier=value=>typeof value==='string'&&/\b(?:each|per|serving|mul
 const invalidNetWeightEvidence=(entry,fields)=>{if(!entry||!Array.isArray(fields)||!['evident','partial','opportunity'].includes(entry.status))return false;const context=[typeof entry.question==='string'?entry.question:'',typeof entry.issue==='string'?entry.issue:''].join(' ');if(entry.status==='evident' && /\b(?:what|which)\s+materials?\b/i.test(entry.question||'') && /\b(?:latex[- ]free|without latex|no latex)\b/i.test(entry.evidence||'') && !/\b(?:made (?:of|from|with)|composed of|materials?\s*:)\b/i.test(entry.evidence||''))return true;if(!netContentsConcern(context))return false;const qualifier=weightQualifier(context);if(entry.status==='evident')return !explicitNetWeight(entry.evidence)||(qualifier&&!weightQualifier(entry.evidence));return !qualifier&&fields.some(field=>typeof field==='string'&&explicitNetWeight(field));};
 // A supplied cleansing wipe is not itself an instruction to clean the item.
 const unsupportedCleaningAnswer=entry=>entry?.status==='evident'&&typeof entry.question==='string'&&/\b(?:how|should|can|do)\b.{0,55}\b(?:clean|wash|sanitize|disinfect|steriliz\w*)\b/i.test(entry.question)&&! /\b(?:clean(?:ing|ed)?|wash(?:ing|ed)?|wipe(?:d)?|sanitiz\w*|disinfect\w*|steriliz\w*)\b/i.test(String(entry.evidence||''));
+// Questions must not presuppose accessories are included merely because the
+// product is mounted. An uncertain accessory can be asked about explicitly.
+const unsupportedIncludedHardware=(entry,fields)=>{
+ const wording=[entry?.question,entry?.issue].filter(x=>typeof x==='string').join(' ');
+ if(!/\b(?:included|supplied|provided)\s+(?:(?:mounting|installation|wall)\s+)?(?:hardware|screws?|anchors?|fasteners?)\b/i.test(wording))return false;
+ return !fields.some(field=>/\b(?:includ(?:es?|ed)|suppli(?:ed|es)|provid(?:ed|es)|comes? with)\b.{0,70}\b(?:hardware|screws?|anchors?|fasteners?)\b|\b(?:hardware|screws?|anchors?|fasteners?)\b.{0,70}\b(?:included|supplied|provided)\b/i.test(field));
+};
 // High-precision concern categories avoid repetition within each section.
 // Similar themes can be useful across sections when one is an intent mapping
 // and the other is a buyer question. Unknown concerns are not guessed.
@@ -86,7 +93,7 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
-  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)) {entry.status='insufficient'; continue;}
+  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)||unsupportedIncludedHardware(entry,excerpts)) {entry.status='insufficient'; continue;}
   if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
    const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
    const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();
