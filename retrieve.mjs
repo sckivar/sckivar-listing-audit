@@ -84,8 +84,18 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     }
     const allowed=await store.reserve(name, providerPeriod, providerCap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
   };
-  if (enforceVisitorLimit && !await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
   const cached = await store.cached(asin, now);
+  const usableCache = cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached));
+  const savedSource = !usableCache && typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
+  if (!usableCache && !hasAssessableText(savedSource)) {
+    const hasConfiguredSource = Number.isSafeInteger(Number(caps?.audit)) && Number(caps.audit) > 0 &&
+      LISTING_ORDER.some(name => typeof adapters[name] === 'function' && Number.isSafeInteger(Number(caps?.[name])) && Number(caps[name]) > 0);
+    const pending = !hasConfiguredSource && typeof adapters.brightdataResume === 'function' && typeof store.job === 'function'
+      ? await store.job(asin) : null;
+    if (!hasConfiguredSource && !(pending?.state === 'pending' && pending.snapshot_id)) throw new Unavailable('No listing source available');
+  }
+  if (enforceVisitorLimit && !await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
+  // Cache and source viability are checked before claiming the visitor.
   // Preserve only a validated completed report even if its source is sparse;
   // a legacy score alone must not prevent a search for assessable text.
   // A completed report is already the result the visitor requested. Never
@@ -93,7 +103,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   // fields; uncertain creative observations remain uncertain in the report.
   if (cached && hasCompletedAnalysis(cached.analysis)) return {source:'cache', data:cached};
   if (cached && hasAssessableText(cached)) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
-  const savedSource = typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
+  // Saved source was checked before claiming this visitor.
   if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:await supplementCached(savedSource,asin,store,adapters,reserveSource,now)};
   if ((cached?.creativeSupplement?.status==='completed' || savedSource?.creativeSupplement?.status==='completed')) throw new Unavailable('Saved source has insufficient listing text');
   const validatedAdapters = {...adapters};
