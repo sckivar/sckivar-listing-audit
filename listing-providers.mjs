@@ -98,9 +98,13 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
     const plus=item.a_plus_content||{};
     const safeLine = value => { if(typeof value!=='string')return ''; const text=/[<>]/.test(value)?extractAplusText(value):value; return (text||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,2000); };
     const aPlusText=safeLine(plus.body_text)||extractAplusText(plus.body)||'';
+    // An enhanced-content image contradicts a provider's negative A+ flag.
+    const enhancedImage=typeof plus.body==='string' && [...plus.body.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].some(match=>{
+      try { const u=new URL(match[1]); return u.protocol==='https:' && u.hostname==='m.media-amazon.com' && !u.username && !u.password && !u.port && /^\/images\/S\/aplus-media/i.test(u.pathname); } catch { return false; }
+    });
     const extraParts=[safeLine(item.description),...(Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)):[]),aPlusText].filter(Boolean);
     const supplementText=[...new Set(extraParts)].join('\n').slice(0,10000)||null;
-    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&aPlusText?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
+    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly
