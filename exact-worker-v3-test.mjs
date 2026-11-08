@@ -6,6 +6,7 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {createLeadInvite} from './lead-access.mjs';
 import {facts} from './test-distinct-facts.mjs';
+import {ANALYSIS_REVISION} from './report-compat.mjs';
 
 const sql=new DatabaseSync(':memory:');sql.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
 sql.exec(await readFile(new URL('./fixture-report-schema.sql',import.meta.url),'utf8'));
@@ -14,7 +15,7 @@ const now=Date.now(),asin='B0TEST1234',email='person@example.com',secret='s'.rep
 const oldCoverage={semantic:{assessed:9,applicable:9,unknown:0},questions:{assessed:5,applicable:10,unknown:5},semanticDistinctExcerpts:9,questionDistinctExcerpts:5};
 // A valid previously cached v3 report predates the corrected assessment
 // revision; it must be regenerated from the saved listing facts.
-await new AuditStore(db).saveCache(asin,{asin,title:'Test product',bullets:facts,listingCapturedAt:now-1000,textComplete:false,analysis:{score:65,textScore:81,sourceTextComplete:false,analysisRulesVersion:3,analysisRevision:7,scoreMethod:'preliminary-80-v1',scoreCoverage:oldCoverage,semantic:[{id:'timing'}],questions:[{question:'How long?'}]}},now+60000);
+await new AuditStore(db).saveCache(asin,{asin,title:'Test product',bullets:facts,listingCapturedAt:now-1000,textComplete:false,analysis:{score:65,textScore:81,sourceTextComplete:false,analysisRulesVersion:3,analysisRevision:ANALYSIS_REVISION-1,scoreMethod:'preliminary-80-v1',scoreCoverage:oldCoverage,semantic:[{id:'timing'}],questions:[{question:'How long?'}]}},now+60000);
 const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const output={semantic:ids.map((id,i)=>i<9?{id,status:'evident',evidence:facts[i]}:{id,status:'not_applicable'}),questions:Array.from({length:10},(_,i)=>({question:`Specific product question ${i}?`,priority:'must',...(i<5?{status:i<2?'evident':'partial',evidence:facts[i],issue:`Clarify product detail number ${i} for buyers.`}:{status:'insufficient'})}))};
 output.semantic[2]={...output.semantic[2],status:'partial',issue:'Clarify how the bottle fits different cup holders.'};
@@ -29,7 +30,7 @@ const background=[];const ctx={waitUntil(work){background.push(work)}};
 response=await worker.fetch(req(asin,'rules-v6'),env,ctx);assert.equal(response.status,200);
 assert.equal(background.length,1,'live analysis continues as background work if the browser disconnects');
 await Promise.all(background);
-const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,10);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
+const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,ANALYSIS_REVISION);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-1000);assert.equal(aiCalls,1);
 const usage=sql.prepare('SELECT provider FROM provider_usage').all();assert.equal(Array.from(usage,x=>x.provider).join(','),'ai_cloudflare','saved listing requires no listing-provider calls');
 response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
 response=await worker.fetch(req(asin,'rules-v5'),env);assert.equal(response.status,409);assert.equal(aiCalls,1,'old clients cannot re-run AI on a completed report');

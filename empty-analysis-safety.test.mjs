@@ -24,7 +24,7 @@ const full={semantic:ids.map((id,i)=>({id,status:'evident',evidence:facts[i]})),
 const qOnly=structuredClone(full);qOnly.questions[0]={...qOnly.questions[0],status:'partial',issue:'Explain how long this insulation keeps drinks warm.'};
 const sOnly=structuredClone(full);sOnly.semantic[0]={...sOnly.semantic[0],status:'partial',issue:'Explain how long this insulation keeps drinks warm.'};
 const model=output=>gemini('fake',async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]})}));
-for(const result of [await model(qOnly)(data),await model(sOnly)(data)]) {assert.ok(Number.isInteger(result.score),'verified partial findings retain a score');assert.equal(hasCompletedAnalysis(result),true,'a verified section may have no gaps');}
+for(const result of [await model(qOnly)(data),await model(sOnly)(data)]) {assert.ok(Number.isInteger(result.score),'verified partial findings retain a score');assert.equal(hasCompletedAnalysis(result),false,'an empty section fails closed instead of inventing a gap');}
 let backupCalls=0;const fallback=await firstAvailable(AI_ORDER,{gemini:async()=>model(qOnly)(data),openrouter:async()=>{backupCalls++;return {score:67,semantic:[{id:'timing'}],questions:[{question:'How long?'}]}}},data,async()=>true);
 assert.equal(backupCalls,1);assert.equal(fallback.provider,'openrouter','incomplete primary triggers a valid backup');
 let calls=0;const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'1',AI:{run:async()=>{calls++;return {response:JSON.stringify(full)}}}};
@@ -34,4 +34,4 @@ const cached=await new AuditStore(db).cached(asin);assert.deepEqual(cached.analy
 assert.equal(Array.from(sql.prepare('SELECT provider FROM provider_usage').all(),x=>x.provider).join(','),'ai_cloudflare','no listing search during saved-source refresh');
 console.log('Empty/perfect partial reports fail closed, preserve the source cache, and spend no listing-provider credits.');sOnly.semantic[0].issue='Explain how the bottle fits different uses for shoppers.';
 const combined=await firstAvailable(AI_ORDER,{gemini:async()=>model(qOnly)(data),cloudflare:async()=>model(sOnly)(data)},data,async()=>true,{hedgeMs:100});
-assert.equal(hasCompletedAnalysis(combined.value),true,'a verified report remains usable without inventing a gap');assert.ok(combined.value.semantic.every(x=>combined.value.assessmentStatuses.semantic[x.id]!=='evident'),'findings cannot contradict the selected assessment');assert.equal(combined.value.supplementalSuggestions,false);
+assert.equal(hasCompletedAnalysis(combined.value),false,'a report with an empty section remains unavailable without inventing a gap');assert.ok(combined.value.semantic.every(x=>combined.value.assessmentStatuses.semantic[x.id]!=='evident'),'findings cannot contradict the selected assessment');assert.equal(combined.value.supplementalSuggestions,false);
