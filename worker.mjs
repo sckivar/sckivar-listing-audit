@@ -32,7 +32,7 @@ async function analyzeListing(env, store, data) {
 
 export default {
   async scheduled(_event, env = {}, ctx) {
-    if (env.AUDIT_RETRY_ENABLED !== 'true' || env.DETAILED_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.APOLLO_KEY) return;
+    if (env.PREVIEW_DISABLED === 'true' || env.AUDIT_RETRY_ENABLED !== 'true' || env.DETAILED_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.APOLLO_KEY) return;
     const work = retryAuditRequests({db:env.AUDIT_DB, adapter:apolloAdapter(env.APOLLO_KEY), addToList:outboundAuditList(env.APOLLO_KEY)});
     if (ctx?.waitUntil) ctx.waitUntil(work);
     else await work;
