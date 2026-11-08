@@ -13,6 +13,7 @@ const invalidNetWeightEvidence=(entry,fields)=>{if(!entry||!Array.isArray(fields
 // and the other is a buyer question. Unknown concerns are not guessed.
 const concernKey=entry=>{
  const t=[entry.question||'',entry.issue||''].join(' ').toLowerCase();
+ if(/\b(?:dimensions?|measurements?|width|height|diameter|thickness)\b|\b(?:physical|exact|available)\s+(?:product\s+)?sizes?\b|\bsizes?\s+(?:available|options?)\b/.test(t))return /\b(?:package|packaging|shipping|box)\b/.test(t)?'dimensions:package':'dimensions:product';
  if(/\b(?:hours?|duration|how long|timeframe|time frame)\b/.test(t)&&/\b(?:last|lasts|lasting|duration|hours?|how long)\b/.test(t))return 'duration';
  const sound=/\b(?:audio|sound|speaker|loud|loudness|noise|decibels?|volume\s+(?:control|level|setting))\b/.test(t);
  if(!sound&&(/\b(?:quantity|net weight|net contents|net volume)\b/.test(t)||/\b(?:cream|bottle|container|package|product|item|unit|contents?)\b.{0,45}\b(?:size|volume)\b|\b(?:size|volume)\b.{0,45}\b(?:cream|bottle|container|package|product|item|unit|contents?)\b/.test(t)))return 'amount';
@@ -87,7 +88,7 @@ const check=(out,content)=>{
  const contextText=[content.title,...content.bullets,content.description].join(' ');
  for(const entry of [...out.semantic,...out.questions]) {
   if(!['opportunity','partial'].includes(entry.status)||typeof entry.issue!=='string') continue;
-  const wording=[entry.issue,entry.question||''].join(' ');
+  const wording=[entry.issue,entry.question||''].join(' '); const useContexts=[{mentioned:/\b(?:swimm(?:ing|ers?)?|snorkel(?:ing)?|diving|scuba|water[- ]based|aquatic|underwater|pool|surf(?:ing)?)\b/i,supported:/\b(?:swimm(?:ing|ers?)?|snorkel(?:ing)?|diving|scuba|water[- ]based|aquatic|underwater|pool|surf(?:ing)?|waterproof|water[- ]resistan(?:t|ce))\b/i},{mentioned:/\b(?:ski(?:ing|ers?)?|snowboard(?:ing|ers?)?|ice[- ]?skat(?:ing|ers?))\b/i,supported:/\b(?:ski(?:ing|ers?)?|snowboard(?:ing|ers?)?|ice[- ]?skat(?:ing|ers?)|winter sports?)\b/i},{mentioned:/\b(?:rock[- ]climb(?:ing|ers?)?|mountaineer(?:ing|s?)?)\b/i,supported:/\b(?:rock[- ]climb(?:ing|ers?)?|mountaineer(?:ing|s?)?)\b/i}]; if(useContexts.some(({mentioned,supported})=>mentioned.test(wording)&&!supported.test(contextText))) {entry.status='insufficient';continue;}
   // Do not flag general non-athletic use as unclear when the listing explicitly supports sleep use.
   const genericNonAthletic=/\b(?:non[- ]athletic|non[- ]sport(?:s|ing)?)\b/i.test(wording);
   const explicitNonAthletic=[content.title,...content.bullets,content.description].some(field=>String(field||'').split(/[.!?;]/).some(sentence=>/\b(?:sleep(?:ing)?|bedtime|overnight|all[- ]night)\b/i.test(sentence)&&!/\b(?:not|never|avoid|unsuitable|cannot|can't|do not|don't)\b/i.test(sentence)));
@@ -135,7 +136,7 @@ const check=(out,content)=>{
  // score twice. Keep the buyer question when the same wording is repeated;
  // distinct concerns, including those sharing an excerpt, remain separate.
  const visibleQuestions=questions.slice(0,3),questionIssueKeys=new Set(visibleQuestions.map(issueKey));
- const sameEvidence=(a,b)=>typeof a.evidence==='string'&&typeof b.evidence==='string'&&a.evidence.replace(/\s+/g,' ').trim().toLowerCase()===b.evidence.replace(/\s+/g,' ').trim().toLowerCase(); const mentionsWeight=x=>/\b(?:net\s*(?:weight|wt)|(?:product|contents)\s+weight|weight\s+of\s+(?:(?:the|this)\s+)?(?:product|contents))\b/i.test([x.issue,x.question].join(' ')); for(let i=semantic.length-1;i>=0;i--) if(questionIssueKeys.has(issueKey(semantic[i]))||(mentionsWeight(semantic[i])&&visibleQuestions.some(q=>q.priority==='must'&&mentionsWeight(q)&&sameEvidence(semantic[i],q)))) semantic.splice(i,1);
+ const sameEvidence=(a,b)=>typeof a.evidence==='string'&&typeof b.evidence==='string'&&a.evidence.replace(/\s+/g,' ').trim().toLowerCase()===b.evidence.replace(/\s+/g,' ').trim().toLowerCase(); const sameDimensions=(a,b)=>{const key=concernKey(a);return key?.startsWith('dimensions:')&&key===concernKey(b)}; const mentionsWeight=x=>/\b(?:net\s*(?:weight|wt)|(?:product|contents)\s+weight|weight\s+of\s+(?:(?:the|this)\s+)?(?:product|contents))\b/i.test([x.issue,x.question].join(' ')); for(let i=semantic.length-1;i>=0;i--) if(questionIssueKeys.has(issueKey(semantic[i]))||visibleQuestions.some(q=>sameDimensions(semantic[i],q))||(mentionsWeight(semantic[i])&&visibleQuestions.some(q=>q.priority==='must'&&mentionsWeight(q)&&sameEvidence(semantic[i],q)))) semantic.splice(i,1);
  const assessed=a=>a.filter(x=>['evident','partial','opportunity'].includes(x.status));
  const seenScoreIssues=new Set();const uniqueAssessed=entries=>assessed(entries).filter(entry=>{if(entry.status==='evident')return true;const key=issueKey(entry);if(seenScoreIssues.has(key))return false;seenScoreIssues.add(key);return true;});
  const qc=uniqueAssessed([...out.questions].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1))),sc=uniqueAssessed(out.semantic);
