@@ -60,12 +60,20 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
         const diagnostics=value.diagnostics;
         const count=(number,max)=>Number.isInteger(number)&&number>=0&&number<=max?number:null;
         const evidence=diagnostics?.scoreEvidence;
+        const statusCounts=(group,max)=>{
+          if(!group||typeof group!=='object')return null;
+          return Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(key=>[key,count(group[key],max)]));
+        };
         console.info('audit-ai-result',name,JSON.stringify({
           scored:Number.isInteger(value.score),
           semanticFindings:count(value.semantic?.length,11),questionFindings:count(value.questions?.length,10),
           semanticAssessed:count(evidence?.semanticAssessed,11),questionsAssessed:count(evidence?.questionsAssessed,10),
           semanticAnchors:count(evidence?.semanticDistinctExcerpts,11),questionAnchors:count(evidence?.questionDistinctExcerpts,10),
-          invalidEvidence:count(diagnostics?.rejected?.invalidEvidence,21),invalidIssue:count(diagnostics?.rejected?.invalidIssue,21),broadOmission:count(diagnostics?.rejected?.broadOmission,21)
+          invalidEvidence:count(diagnostics?.rejected?.invalidEvidence,21),invalidIssue:count(diagnostics?.rejected?.invalidIssue,21),broadOmission:count(diagnostics?.rejected?.broadOmission,21),
+          semanticBefore:statusCounts(diagnostics?.before?.semantic,11),semanticAfter:statusCounts(diagnostics?.after?.semantic,11),
+          questionsBefore:statusCounts(diagnostics?.before?.questions,10),questionsAfter:statusCounts(diagnostics?.after?.questions,10),
+          derivedSemantic:count(diagnostics?.findings?.derivedSemantic,1),semanticAccepted:count(diagnostics?.findings?.semanticAccepted,11),semanticAfterDedup:count(diagnostics?.findings?.semanticAfterDedup,11),
+          questionsAccepted:count(diagnostics?.findings?.questionsAccepted,10),questionsAfterDedup:count(diagnostics?.findings?.questionsAfterDedup,10)
         }));
         for (const item of value.semantic || []) if (item?.id && !collectedSemantic.has(item.id)) collectedSemantic.set(item.id,item);
         for (const item of value.questions || []) {

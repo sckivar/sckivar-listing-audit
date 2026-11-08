@@ -16,6 +16,8 @@ const uninformativeEvidence=entry=>{
 const explicitNetWeight=value=>typeof value==='string'&&/\b(?:net\s*(?:weight|wt)\.?\s*[:\-]?\s*\d+(?:\.\d+)?\s*(?:oz|ounces?|g|grams?|lb|lbs|pounds?|kg|kilograms?)\b|\d+(?:\.\d+)?\s*(?:oz|ounces?|g|grams?|lb|lbs|pounds?|kg|kilograms?)\s+net\s*(?:weight|wt)\b)/i.test(value);
 const weightQualifier=value=>typeof value==='string'&&/\b(?:each|per|serving|multipack|multi[- ]pack|individual|bundle|total|combined|shipping|gross|unit|dimensions?|height|width|length|size)\b/i.test(value);
 const invalidNetWeightEvidence=(entry,fields)=>{if(!entry||!Array.isArray(fields)||!['evident','partial','opportunity'].includes(entry.status))return false;const context=[typeof entry.question==='string'?entry.question:'',typeof entry.issue==='string'?entry.issue:''].join(' ');if(entry.status==='evident' && /\b(?:what|which)\s+materials?\b/i.test(entry.question||'') && /\b(?:latex[- ]free|without latex|no latex)\b/i.test(entry.evidence||'') && !/\b(?:made (?:of|from|with)|composed of|materials?\s*:)\b/i.test(entry.evidence||''))return true;if(!netContentsConcern(context))return false;const qualifier=weightQualifier(context);if(entry.status==='evident')return !explicitNetWeight(entry.evidence)||(qualifier&&!weightQualifier(entry.evidence));return !qualifier&&fields.some(field=>typeof field==='string'&&explicitNetWeight(field));};
+// A supplied cleansing wipe is not itself an instruction to clean the item.
+const unsupportedCleaningAnswer=entry=>entry?.status==='evident'&&typeof entry.question==='string'&&/\b(?:how|should|can|do)\b.{0,55}\b(?:clean|wash|sanitize|disinfect|steriliz\w*)\b/i.test(entry.question)&&! /\b(?:clean(?:ing|ed)?|wash(?:ing|ed)?|wipe(?:d)?|sanitiz\w*|disinfect\w*|steriliz\w*)\b/i.test(String(entry.evidence||''));
 // High-precision concern categories avoid repetition within each section.
 // Similar themes can be useful across sections when one is an intent mapping
 // and the other is a buyer question. Unknown concerns are not guessed.
@@ -69,7 +71,7 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
-  if(uninformativeEvidence(entry)||invalidNetWeightEvidence(entry,excerpts)) {entry.status='insufficient'; continue;}
+  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)) {entry.status='insufficient'; continue;}
   if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
    const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
    const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();
@@ -99,6 +101,12 @@ const check=(out,content)=>{
  // Cross-check all captured fields before accepting sensitive product claims.
  const contextText=[content.title,...content.bullets,content.description].join(' ');
  for(const entry of [...out.semantic,...out.questions]) {
+  // Medical questions or claims must be anchored to the same condition in
+  // the supplied evidence. A related symptom, such as snoring, is not proof
+  // that a product treats a diagnosis such as sleep apnea.
+  const conditions=[/\b(?:kidney|renal)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:liver|hepatic)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:diabet(?:es|ic)|pancreatitis|cancer|arthritis|asthma|copd)\b/i,/\b(?:sleep\s+)?apn(?:e|oe)a\b/i];
+  const healthWording=[entry.issue||'',entry.question||''].join(' ');
+  if(['opportunity','partial','evident'].includes(entry.status)&&conditions.some(pattern=>pattern.test(healthWording)&&(!pattern.test(contextText)||!pattern.test(String(entry.evidence||''))))) {entry.status='insufficient';continue;}
   if(!['opportunity','partial'].includes(entry.status)||typeof entry.issue!=='string') continue;
   const wording=[entry.issue,entry.question||''].join(' ');
   // Specific sport or environment suggestions need a related signal in the
@@ -128,8 +136,6 @@ const check=(out,content)=>{
   const intl=/\b(?:international(?:ly)?|overseas|foreign|outside (?:the )?(?:us|usa|united states)|other countries)\b/i;
   // Guard against speculative health claims and questions already answered by
   // concrete product facts. These are exclusions, not medical conclusions.
-  const conditions=[/\b(?:kidney|renal)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:liver|hepatic)\s+(?:disease|failure|condition|problems?)\b/i,/\b(?:diabet(?:es|ic)|pancreatitis|cancer|arthritis)\b/i];
-  const unsupportedCondition=conditions.some(pattern=>pattern.test(wording)&&(!pattern.test(contextText)||!pattern.test(String(entry.evidence||''))));
   const genericUseSituation=entry.id==='situation' && /^\s*(?:clarify|review|improve)\s+(?:the\s+)?(?:situations?|scenarios?|contexts?|use cases?)\s+(?:for|of)\s+[a-z0-9 -]{1,55}[.!]?\s*$/i.test(entry.issue);
   // A prompt to say why a generic claim matters is not a specific gap.
   // Reject this template rather than presenting it as a product diagnosis.
@@ -144,10 +150,22 @@ const check=(out,content)=>{
   // a product source; negative ingredient claims (e.g. fish-free) do not.
   const fishIngredient=/\b(?:salmon|tuna|trout|cod|fish|seafood)\b/i.test(contextText)&&! /\b(?:no|without|free (?:from|of))\s+(?:added\s+)?(?:fish|salmon|tuna|trout|cod|seafood)\b|\b(?:fish|salmon|tuna|trout|cod|seafood)[- ]free\b/i.test(contextText);
   const fishSuitability=/\b(?:suitab(?:le|ility)|safe|can|for|eat|feed|use)\b/i.test(wording);
-  if(unsupportedCondition||genericUseSituation||genericWhyMatters||ageContradiction||(fishAllergy&&fishIngredient&&fishSuitability)) {entry.status='insufficient';continue;}
+  if(genericUseSituation||genericWhyMatters||ageContradiction||(fishAllergy&&fishIngredient&&fishSuitability)) {entry.status='insufficient';continue;}
   if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&!peanut.test(contextText))||(toxin.test(wording)&&!toxin.test(contextText))||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
  }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
+ // A broad timing claim can be present while its exact duration is unclear.
+ // If the model independently identified that specific gap as a grounded
+ // buyer question, reuse that finding under timing when no semantic gap was
+ // returned. Require a timing quote and another distinct question; never
+ // invent a new claim or turn an irrelevant relationship into an issue.
+ let derivedSemantic=0;
+ if(!out.semantic.some(x=>['opportunity','partial'].includes(x.status))){
+  const target=out.semantic.find(x=>x.id==='timing'&&x.status==='evident');
+  const gaps=out.questions.filter(q=>['opportunity','partial'].includes(q.status));
+  const candidate=gaps.find(q=>concernKey(q)==='duration'&&/\b(?:lasts?|lasting|long[- ]lasting|continuous|wear|hours?|minutes?|all[- ]day|all[- ]night|overnight)\b/i.test(q.evidence||'')&&gaps.some(other=>other!==q&&concernKey(other)!=='duration'&&other.issue!==q.issue));
+  if(target&&candidate){target.status='partial';target.evidence=candidate.evidence;target.issue=candidate.issue;derivedSemantic=1;}
+ }
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=concernKey(item)||item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
  // Exclude unknown and inapplicable checks. A score is withheld when too
  // little has been assessed; it is Sckivar's estimate, not Amazon's score.
@@ -217,7 +235,7 @@ const check=(out,content)=>{
  const candidateScore=Number.isInteger(textScore)?Math.round(textScore*0.8):null;
  const score=candidateScore;
  const eligible=Number.isInteger(candidateScore);
- return {semantic:visibleSemantic.slice(0,3).map(entry=>explainBrief(entry,content)),semanticTotal:visibleSemantic.length,questions:visibleQuestions.map(entry=>explainBrief(entry,content)),questionsTotal:distinctQuestions.length,assessmentStatuses:{semantic:Object.fromEntries(out.semantic.map(({id,status})=>[id,status])),questions:out.questions.map(({question,status})=>({question,status}))},score,candidateScore,textScore,sourceTextComplete:content.textComplete,analysisRulesVersion:3,analysisRevision:ANALYSIS_REVISION,scoreMethod:eligible?'preliminary-80-v1':null,scoreCoverage:eligible?scoring.basis:null,diagnostics:{before,after:{semantic:counts(out.semantic),questions:counts(out.questions)},scoreEvidence:scoring?.basis?{semanticAssessed:scoring.basis.semantic.assessed,questionsAssessed:scoring.basis.questions.assessed,semanticDistinctExcerpts:scoring.basis.semanticDistinctExcerpts,questionDistinctExcerpts:scoring.basis.questionDistinctExcerpts}:null}};
+ return {semantic:visibleSemantic.slice(0,3).map(entry=>explainBrief(entry,content)),semanticTotal:visibleSemantic.length,questions:visibleQuestions.map(entry=>explainBrief(entry,content)),questionsTotal:distinctQuestions.length,assessmentStatuses:{semantic:Object.fromEntries(out.semantic.map(({id,status})=>[id,status])),questions:out.questions.map(({question,status})=>({question,status}))},score,candidateScore,textScore,sourceTextComplete:content.textComplete,analysisRulesVersion:3,analysisRevision:ANALYSIS_REVISION,scoreMethod:eligible?'preliminary-80-v1':null,scoreCoverage:eligible?scoring.basis:null,diagnostics:{before,after:{semantic:counts(out.semantic),questions:counts(out.questions)},findings:{derivedSemantic,semanticAccepted:semantic.length,semanticAfterDedup:visibleSemantic.length,questionsAccepted:questions.length,questionsAfterDedup:distinctQuestions.length},scoreEvidence:scoring?.basis?{semanticAssessed:scoring.basis.semantic.assessed,questionsAssessed:scoring.basis.questions.assessed,semanticDistinctExcerpts:scoring.basis.semanticDistinctExcerpts,questionDistinctExcerpts:scoring.basis.questionDistinctExcerpts}:null}};
 };const call=async(fetcher,url,options,timeoutMs=45000)=>{try{const r=await fetcher(url,{...options,signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw new Unavailable('HTTP_'+r.status);return await r.json()}catch(e){if(e instanceof Unavailable)throw e;throw new Unavailable(e?.name==='TimeoutError'?'TIMEOUT':'NETWORK_OR_RESPONSE')}};export function gemini(key,fetcher=fetch,timeoutMs=45000){return async listing=>{const c=requestBody(listing);const data=await call(fetcher,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:JSON.stringify(c)}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})},timeoutMs);let output;try{output=JSON.parse(data.candidates[0].content.parts.map(x=>x.text||'').join(''))}catch{throw new Unavailable('BAD_JSON')}try{return check(output,c)}catch(error){throw new Unavailable(error instanceof Unavailable?'INVALID_ANALYSIS':error instanceof TypeError?'CHECK_TYPE_ERROR':'CHECK_ERROR')}}}
 const chat=(url,key,model,fetcher,settings={temperature:0.2})=>async listing=>{const c=requestBody(listing);const data=await call(fetcher,url,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(c)}],response_format:{type:'json_object'},...settings})});let output;try{output=JSON.parse(data.choices[0].message.content)}catch{throw new Unavailable('BAD_JSON')}try{return check(output,c)}catch{throw new Unavailable('INVALID_ANALYSIS')}};
 export const openRouter=(key,fetcher=fetch)=>chat('https://openrouter.ai/api/v1/chat/completions',key,'openrouter/free',fetcher);
