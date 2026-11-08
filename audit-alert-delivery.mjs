@@ -1,3 +1,5 @@
+import {ListLookupUnavailable} from './audit-outbound-list.mjs';
+
 // Deliver only after Apollo confirms the matching task. An ambiguous response
 // is held for reconciliation: changing the flag twice could lose or duplicate alerts.
 export async function deliverAuditAlert(db,eventId,updateFlag,now=Date.now()) {
@@ -17,6 +19,10 @@ export async function deliverAuditAlert(db,eventId,updateFlag,now=Date.now()) {
   // Existing membership cannot fire a new list-added event. Keep the task,
   // but do not label its team notification as delivered without evidence.
   if(outcome==='already_member') throw Error('No new list-added event');
- } catch { await db.prepare("UPDATE detailed_audit_requests SET alert_state='uncertain',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'uncertain'; }
+ } catch (error) {
+  const next=error instanceof ListLookupUnavailable ? 'pending' : 'uncertain';
+  await db.prepare("UPDATE detailed_audit_requests SET alert_state=?,updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(next,now,eventId).run();
+  return next;
+ }
  await db.prepare("UPDATE detailed_audit_requests SET alert_state='sent',updated_at=? WHERE event_id=? AND alert_state='dispatching'").bind(now,eventId).run(); return 'sent';
 }
