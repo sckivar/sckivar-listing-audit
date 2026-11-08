@@ -8,7 +8,9 @@ const adapter=openAI('test-key',async (url,opts)=>{
  called++;
  assert.equal(url,'https://api.openai.com/v1/chat/completions');
  const body=JSON.parse(opts.body);
- assert.equal(body.model,'gpt-4.1-mini');
+ assert.equal(body.model,'gpt-5.4-mini');
+ assert.equal(body.reasoning_effort,'low');
+ assert.equal('temperature' in body,false);
  assert.equal(body.response_format.type,'json_object');
  assert(!JSON.stringify(body).includes('person@example.com'));
  return new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}),{status:200});
