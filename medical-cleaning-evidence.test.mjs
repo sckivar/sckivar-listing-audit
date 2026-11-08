@@ -19,3 +19,8 @@ assert.equal((await run(cleaning,listing)).assessmentStatuses.questions[0].statu
 const instructions=base();instructions.questions[0]={question:'How do I clean the nasal strips?',priority:'must',status:'evident',evidence:'Wash the nasal strips using mild soap'};
 assert.equal((await run(instructions,{title:'Wash the nasal strips using mild soap',bullets:[],textComplete:false})).assessmentStatuses.questions[0].status,'evident','explicit product cleaning instructions remain usable');
 console.log('Medical-condition and product-cleaning claims require direct supporting evidence.');
+
+const duration=base();duration.questions[0]={question:'How long do the strips stay securely in place?',priority:'must',status:'evident',evidence:'stays secure during movement'};
+assert.equal((await run(duration,{title:'stays secure during movement',bullets:[],textComplete:false})).assessmentStatuses.questions[0].status,'insufficient');
+const timed=base();timed.questions[0]={question:'How long can it be worn?',priority:'must',status:'evident',evidence:'Wear for up to 8 hours'};
+assert.equal((await run(timed,{title:'Wear for up to 8 hours',bullets:[],textComplete:false})).assessmentStatuses.questions[0].status,'evident');

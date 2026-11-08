@@ -63,6 +63,8 @@ const requestBody=(listing)=>{
  const noTruncation=title.length<=2000&&allBullets.length<=20&&filteredBullets.every(x=>x.length<=2000)&&filteredDescription.length<=6000&&filteredSupplement.length<=6000&&joinedDescription.length<=12000;
  return {title:title.slice(0,2000),bullets:filteredBullets.filter(Boolean).map(x=>x.slice(0,2000)),description:joinedDescription.slice(0,12000),textComplete:listing.textComplete===true&&noTruncation&&unchanged(description,filteredDescription)&&unchanged(supplement,filteredSupplement)&&rawBullets.every((x,i)=>unchanged(x,filteredBullets[i]))};
 };
+// A vague wear claim cannot answer a request for a specific duration.
+const unsupportedDurationAnswer=entry=>entry?.status==='evident'&&typeof entry.question==='string'&&/\b(?:how long|how many (?:hours?|minutes?|days?))\b/i.test(entry.question)&&! /\b(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty[- ]four)\s*(?:hours?|hrs?|minutes?|mins?|days?|weeks?)\b/i.test(entry.evidence||'');
 const check=(out,content)=>{
  if(!Array.isArray(out?.semantic)||out.semantic.length!==11||!Array.isArray(out.questions)||out.questions.length!==10)throw new Unavailable();
  if([...out.semantic.map(x=>x?.id)].sort().join('|')!==[...relationships].sort().join('|'))throw new Unavailable();
@@ -72,7 +74,7 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
-  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)) {entry.status='insufficient'; continue;}
+  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)) {entry.status='insufficient'; continue;}
   if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
    const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
    const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();
