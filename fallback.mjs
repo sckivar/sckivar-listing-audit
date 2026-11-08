@@ -94,8 +94,8 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
       }
     } catch (error) {
       if (error instanceof Pending) throw error;
-      if (order === AI_ORDER && /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error.message)) lastAiFailure=error.message;
-      if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error.message) ? error.message : 'UNAVAILABLE');
+      if (order === AI_ORDER && /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS|CHECK_TYPE_ERROR|CHECK_ERROR)$/.test(error.message)) lastAiFailure=error.message;
+      if (order === AI_ORDER) console.warn('audit-ai-failure', name, /^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS|CHECK_TYPE_ERROR|CHECK_ERROR)$/.test(error.message) ? error.message : 'UNAVAILABLE');
       if (!(error instanceof Unavailable)) throw error;
     }
   }
