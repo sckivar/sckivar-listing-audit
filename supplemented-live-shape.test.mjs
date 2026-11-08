@@ -8,7 +8,7 @@ const main={semantic:ids.map((id,i)=>i<9?{id,status:'evident',evidence:facts[i]}
 const backup={semantic:ids.map((id,i)=>i<2?{id,status:'partial',evidence:facts[i],issue:`Explain product detail number ${i} for buyers.`}:{id,status:'insufficient'}),questions:Array.from({length:10},(_,i)=>({question:`Different product question ${i}?`,priority:'must',status:'insufficient'}))};
 const listing={title:'Test product',bullets:facts,textComplete:false};
 const fetcher=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(main)}]}}]});
-const result=await firstAvailable(AI_ORDER,{gemini:gemini('key',fetcher),cloudflare:cloudflareBinding({run:async()=>({response:JSON.stringify(backup)})})},listing,async()=>true,{hedgeMs:100});assert.equal(hasCompletedAnalysis(result.value),false,'an empty semantic section fails closed without inventing a gap');
+const result=await firstAvailable(AI_ORDER,{gemini:gemini('key',fetcher),cloudflare:cloudflareBinding({run:async()=>({response:JSON.stringify(backup)})})},listing,async()=>true,{hedgeMs:100});assert.equal(hasCompletedAnalysis(result.value),true,'a classified and scored empty section needs no invented gap');
 assert.equal(result.value.supplementalSuggestions,false);
 assert.equal(result.value.semantic.length,0);
 assert.equal(result.value.questions.length,2);
