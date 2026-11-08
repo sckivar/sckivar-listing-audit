@@ -21,3 +21,20 @@ test('ignores malformed sections and non-text values',async()=>{
   const listing=await lookup({asin:'B000000001'});
   assert.equal(listing.description,'Leak resistant\nMade for travel\nFits a cup holder.');
 });
+
+test('includes relevant product details without exposing unrelated catalog and review fields',async()=>{
+  const payload={product_results:{asin:'B000000001',title:'Bottle'},product_details:{asin:'B000000001',unit_count:'20 Fluid Ounces',item_dimensions:'8 x 2 inches',is_dishwasher_safe:'Yes',rating:4.8,customer_reviews:'Excellent',best_sellers_rank:[{text:'#1 in Bottles'}],manufacturer:'Another business'}};
+  const lookup=serpApi('test',async()=>new Response(JSON.stringify(payload),{status:200}));
+  const listing=await lookup({asin:'B000000001'});
+  assert.match(listing.description,/unit count: 20 Fluid Ounces/);
+  assert.match(listing.description,/item dimensions: 8 x 2 inches/);
+  assert.match(listing.description,/is dishwasher safe: Yes/);
+  assert.doesNotMatch(listing.description,/Excellent|Another business|4\.8|#1 in Bottles/);
+});
+
+test('does not mix details from a different ASIN into the requested product',async()=>{
+  const payload={product_results:{asin:'B000000001',title:'Bottle'},product_details:{asin:'B000000002',unit_count:'40 Fluid Ounces',item_dimensions:'12 x 3 inches'}};
+  const lookup=serpApi('test',async()=>new Response(JSON.stringify(payload),{status:200}));
+  const listing=await lookup({asin:'B000000001'});
+  assert.equal(listing.description,null);
+});

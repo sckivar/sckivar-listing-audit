@@ -14,7 +14,7 @@ const normalized = (asin, item) => ({asin, marketplace:'US', requestedPostalCode
 // reserved its allowance, so a timeout is never treated as a free request.
 const getResponse = async (fetcher, url, timeoutMs = 15000) => { try { return await fetcher(url,{signal:AbortSignal.timeout(timeoutMs)}); } catch { throw new Unavailable(); } };
 const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
-const serpDescription = (data, item) => {
+const serpDescription = (data, item, asin) => {
   const parts=[];
   const add = value => { if (typeof value === 'string' && value.trim()) parts.push(value.trim()); };
   if(Array.isArray(data.item_ingredients)) for(const value of data.item_ingredients) add(value); if(Array.isArray(data.important_information)) for(const section of data.important_information) { if(!section || typeof section!=='object' || typeof section.text!=='string') continue; add(typeof section.title==='string' ? section.title+': '+section.text : section.text); } if(data.item_specifications && typeof data.item_specifications==='object' && !Array.isArray(data.item_specifications)) for(const [label,value] of Object.entries(data.item_specifications)) { const scalar=typeof value==='string'||(typeof value==='number'&&Number.isFinite(value))?String(value):null; const array=Array.isArray(value)?value.filter(v=>typeof v==='string'||(typeof v==='number'&&Number.isFinite(v))).map(String).join(', '):null; if(scalar||array)add(label+': '+(scalar||array)); } if(Array.isArray(data.product_features)) for(const section of data.product_features){ if(!section || typeof section!=='object') continue; add(section.title); add(section.text); add(section.description); if(Array.isArray(section.features)) for(const feature of section.features){if(typeof feature==='string'){add(feature);continue;} if(!feature || typeof feature!=='object') continue; add(feature.title); if(Array.isArray(feature.values)) for(const value of feature.values) add(value);}} add(item.description);
@@ -31,6 +31,19 @@ const serpDescription = (data, item) => {
     if (interactive && typeof interactive === 'object' && !Array.isArray(interactive)) {
       const texts = Array.isArray(interactive.texts) ? interactive.texts : [interactive.texts];
       for (const text of texts) if (text && typeof text === 'object' && !Array.isArray(text)) { add(text.title); add(text.text); }
+    }
+  }
+  // Product Details is a separate, category-dependent SerpApi object. Its
+  // specifications can answer questions that are absent from the bullets.
+  // Only retain product facts, not seller, ranking or customer-review data;
+  // reject the whole object if it identifies a different variation.
+  const details=data.product_details;
+  const detailFields=['product_dimensions','item_dimensions','item_weight','units','unit_count','number_of_items','package_quantity','item_form','material','material_type','material_type_free','material_features','product_benefits','active_ingredients','scent_name','skin_type','age_range_description','recommended_uses_for_product','specific_uses_for_product','included_components','size','color','capacity','voltage','power_source','is_dishwasher_safe'];
+  if(details && typeof details==='object' && !Array.isArray(details) && (details.asin==null || (typeof details.asin==='string' && details.asin.toUpperCase()===asin))) {
+    for(const field of detailFields) {
+      const value=details[field];
+      if(typeof value==='string' && value.trim()) add(field.replaceAll('_',' ')+': '+value.trim().slice(0,1000));
+      else if(typeof value==='number' && Number.isFinite(value)) add(field.replaceAll('_',' ')+': '+String(value));
     }
   }
   return [...new Set(parts)].join('\n').slice(0,12000) || null;
@@ -57,7 +70,7 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     // A+ and Brand Story can both contain images from the same Amazon media
     // path. A URL without a verified module scope does not establish either.
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageCountComplete:false,imageUrls,aPlus:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item,asin),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageCountComplete:false,imageUrls,aPlus:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
