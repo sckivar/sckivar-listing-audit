@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import worker from './worker.mjs';
 import sample from './sample.mjs';
 import {createLeadInvite} from './lead-access.mjs';
-import {installDetailedAuditButton} from './public/detailed-audit-button.mjs';
+import {installDetailedAuditButton} from './public/detailed-audit-button.js';
 
 const sql=new DatabaseSync(':memory:');
 for (const file of ['schema.sql','fixture-report-schema.sql','audit-request-schema.sql','audit-rate-limit-schema.sql','audit-alert-migration.sql']) sql.exec(await readFile(new URL('./'+file,import.meta.url),'utf8'));
