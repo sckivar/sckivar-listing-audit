@@ -22,6 +22,16 @@ const serpDescription = (data, item) => {
     if (!section || typeof section !== 'object') continue;
     add(section.title); add(section.text);
     if (Array.isArray(section.features)) for (const feature of section.features) { if(typeof feature==='string') add(feature); else {add(feature?.title); add(feature?.text);} }
+    // These are listing-description fields in SerpApi's product response.
+    // Keep their text with the original listing so the assessment does not
+    // call an answered question a gap. Never flatten comparison rows here:
+    // those rows may describe different ASINs, not the requested product.
+    if (Array.isArray(section.highlights)) for (const highlight of section.highlights) add(highlight);
+    const interactive = section.interactive;
+    if (interactive && typeof interactive === 'object' && !Array.isArray(interactive)) {
+      const texts = Array.isArray(interactive.texts) ? interactive.texts : [interactive.texts];
+      for (const text of texts) if (text && typeof text === 'object' && !Array.isArray(text)) { add(text.title); add(text.text); }
+    }
   }
   return [...new Set(parts)].join('\n').slice(0,12000) || null;
 };
