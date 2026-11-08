@@ -6,9 +6,9 @@ const backup={score:null,semantic:[{id:'audience',issue:'Clarify who it fits.',e
 const result=await firstAvailable(AI_ORDER,{gemini:async()=>primary,cloudflare:async()=>backup},{},async()=>true,{hedgeMs:100});
 assert.equal(result.value.score,62);
 assert.equal(result.value.scoreCoverage,primary.scoreCoverage,'score and its evidence remain from the primary assessment');
-assert.equal(result.value.semantic[0].id,'audience');
+assert.equal(result.value.semantic.length,0,'backup suggestions are not mixed into a different scored assessment');
 assert.equal(result.value.questions[0].question,'How does it fit?');
-assert.equal(result.value.supplementalSuggestions,true);
+assert.equal(result.value.supplementalSuggestions,false);
 
 const only=await firstAvailable(AI_ORDER,{gemini:async()=>primary},{},async()=>true,{hedgeMs:100});
 assert.equal(only.value.semantic.length,0,'the backup does not invent a finding when none is supported');
@@ -21,6 +21,6 @@ const extra={score:null,semantic:[
  {id:'specification',issue:'Clarify the maximum load.',evidence:'Wall mount hanger'}
 ],questions:[]};
 const mixed=await firstAvailable(AI_ORDER,{gemini:async()=>partial,cloudflare:async()=>extra},{},async()=>true,{hedgeMs:100});
-assert.deepEqual(mixed.value.semantic.map(x=>x.id),['function','capability'],'keep distinct supported backup findings without repeating the question');
+assert.deepEqual(mixed.value.semantic.map(x=>x.id),['function'],'keep the findings tied to the scored assessment');
 assert.equal(mixed.value.score,partial.score,'supplemental findings do not alter the primary score');
-assert.equal(mixed.value.supplementalSuggestions,true);
+assert.equal(mixed.value.supplementalSuggestions,false);

@@ -30,6 +30,7 @@ view=await render(3,'B000000001',false,{analysisRevision:21,scoreCoverage:partia
 view=await render(3,'B000000001',false,{analysisRevision:22,scoreCoverage:partialCoverage,sourceTextComplete:false});assert.equal(view.reveals[0].score,68,'revision 22 is displayed');
 view=await render(3,'B000000001',false,{analysisRevision:23,scoreCoverage:partialCoverage,sourceTextComplete:false});assert.equal(view.reveals[0].score,68,'revision 23 is displayed');
 view=await render(3,'B000000001',false,{analysisRevision:24,scoreCoverage:partialCoverage,sourceTextComplete:false});assert.equal(view.reveals[0].score,68,'revision 24 is displayed');
+view=await render(3,'B000000001',false,{analysisRevision:25,scoreCoverage:partialCoverage,sourceTextComplete:false});assert.equal(view.reveals[0].score,68,'revision 25 is displayed');
 const fourQuestions={semantic:{assessed:9,applicable:10,unknown:1},questions:{assessed:4,applicable:10,unknown:6},semanticDistinctExcerpts:6,questionDistinctExcerpts:4};
 view=await render(3,'B000000001',false,{analysisRevision:21,scoreCoverage:fourQuestions,sourceTextComplete:false});assert.equal(view.reveals[0].score,68);assert.match(view.text,/four assessed buyer questions/);
 view=await render(3,'B000000001',false,{analysisRevision:21,scoreCoverage:{...fourQuestions,semanticDistinctExcerpts:5}});assert.equal(view.reveals.length,0);assert.match(view.text,/could not be verified/);

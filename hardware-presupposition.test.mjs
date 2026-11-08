@@ -19,3 +19,5 @@ output.questions[0]={question:'Will the hanger work in extreme outdoor weather?'
 assert.equal((await model(base)).questions.length,0,'Ordinary use does not establish extreme weather use');
 output.questions[0]={question:'Will it hold throughout multi-hour endurance events?',priority:'must',status:'partial',evidence:'locks in place through sweat and movement',issue:'Clarify how long it stays in place during multi-hour endurance events.'};
 assert.equal((await model({title:'Athletic wearable',bullets:['locks in place through sweat and movement'],textComplete:false})).questions.length,0,'Activity alone does not establish a multi-hour endurance event');
+output.questions[0]={question:'Which conditions work for the strips?',priority:'should',status:'opportunity',evidence:'locks in place through sweat and movement',issue:'Clarify surface compatibility during moisture exposure.'};
+assert.equal((await model({title:'Athletic wearable',bullets:['locks in place through sweat and movement'],textComplete:false})).questions.length,0,'Sweat resistance alone does not support an unrelated surface-compatibility claim');

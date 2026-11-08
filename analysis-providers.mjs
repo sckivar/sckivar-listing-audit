@@ -40,6 +40,7 @@ const unsupportedSpecificScenario=(entry,fields)=>{
  const scenarios=[
   [/\b(?:extreme|severe|harsh)\s+(?:outdoor\s+)?weather\b/i,/\b(?:extreme|severe|harsh)\s+(?:outdoor\s+)?weather\b/i],
   [/\b(?:endurance\s+(?:event|race|training|activity)|multi[- ]hour)\b/i,/\b(?:endurance|multi[- ]hour|marathon|ultramarathon)\b/i],
+  [/\bsurface compatibility\b/i,/\b(?:surfaces?|materials?\s+compatib(?:le|ility))\b/i],
  ];
  return scenarios.some(([mentioned,supported])=>mentioned.test(wording)&&!supported.test(context));
 };
