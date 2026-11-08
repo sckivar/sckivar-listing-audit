@@ -1,5 +1,8 @@
 // Add only an already-verified contact after a detailed-audit request.
 // This endpoint is permissioned separately by Apollo and uses no credits.
+export class ListLookupUnavailable extends Error {}
+class ContactRequiresReview extends Error {}
+
 export function outboundAuditList(key, fetcher=fetch) {
  if(!key) throw Error('Missing Apollo key');
  return async (contactId, email) => {
@@ -10,14 +13,17 @@ export function outboundAuditList(key, fetcher=fetch) {
    if(!r.ok)throw Error('Contact lookup failed');
    const data=await r.json();
    const matches=(data.contacts||[]).filter(c=>[c.email,...(Array.isArray(c.contact_emails)?c.contact_emails.map(e=>e?.email):[])].some(e=>typeof e==='string'&&e.trim().toLowerCase()===email.trim().toLowerCase()));
-   if(data.pagination?.total_pages!==1||matches.length!==1||matches[0].id!==contactId||!Array.isArray(matches[0].label_ids))throw Error('Contact requires review');
+   if(data.pagination?.total_pages!==1||matches.length!==1||matches[0].id!==contactId||!Array.isArray(matches[0].label_ids))throw new ContactRequiresReview('Contact requires review');
    return matches[0];
   };
   const listId='6aecb40b974271001c51441f';
   // Membership alone does not trigger Apollo's "added to list" workflow.
   // Distinguish it from a newly added contact so callers can avoid claiming
   // a new notification was sent when no workflow event occurred.
-  if((await search()).label_ids.includes(listId))return 'already_member';
+  let contact;
+  try { contact=await search(); }
+  catch (error) { if(error instanceof ContactRequiresReview)throw error; throw new ListLookupUnavailable('List lookup failed before dispatch'); }
+  if(contact.label_ids.includes(listId))return 'already_member';
   const response=await fetcher('https://api.apollo.io/api/v1/labels/add_entity_ids_to_label_names',{
    method:'POST',headers:{'content-type':'application/json','x-api-key':key},
    body:JSON.stringify({entity_ids:[contactId],label_names:['Sckivar | Brand Audit - From Email Tool (Outbound)'],modality:'contacts',async:false}),
