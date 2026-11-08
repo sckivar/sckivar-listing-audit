@@ -70,7 +70,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
-export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, now = Date.now()}) {
+export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, allowCreativeSupplement = false, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
   let rainforestReserved=false, sourceReserved=false;
@@ -87,6 +87,13 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   const cached = await store.cached(asin, now);
   const usableCache = cached && (hasCompletedAnalysis(cached.analysis) || hasAssessableText(cached));
   const savedSource = !usableCache && typeof store.cachedSource === 'function' ? await store.cachedSource(asin, now) : null;
+  // A saved capture is the source for repeat tests. Do not silently purchase a
+  // second source lookup just because it lacks text or creative fields.
+  if ((cached || savedSource) && !usableCache && !hasAssessableText(savedSource)) throw new Unavailable('Saved source has insufficient listing text');
+  // Do not consume a visitor's single ASIN when the server cannot even start
+  // a new lookup. Preserve the claim-before-dispatch ordering for all viable
+  // work and for cached reports. A pending Bright Data job can be resumed
+  // without new provider or audit quota, so it remains a viable path.
   if (!usableCache && !hasAssessableText(savedSource)) {
     const hasConfiguredSource = Number.isSafeInteger(Number(caps?.audit)) && Number(caps.audit) > 0 &&
       LISTING_ORDER.some(name => typeof adapters[name] === 'function' && Number.isSafeInteger(Number(caps?.[name])) && Number(caps[name]) > 0);
@@ -95,16 +102,14 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     if (!hasConfiguredSource && !(pending?.state === 'pending' && pending.snapshot_id)) throw new Unavailable('No listing source available');
   }
   if (enforceVisitorLimit && !await claimListingForIp(request, asin, ipSecret, store, teamTest, {enforceEmail:enforceEmailLimit})) throw new Error('Listing allowance reached');
-  // Cache and source viability are checked before claiming the visitor.
   // Preserve only a validated completed report even if its source is sparse;
   // a legacy score alone must not prevent a search for assessable text.
   // A completed report is already the result the visitor requested. Never
   // spend another provider credit or delay it solely to fill missing creative
   // fields; uncertain creative observations remain uncertain in the report.
   if (cached && hasCompletedAnalysis(cached.analysis)) return {source:'cache', data:cached};
-  if (cached && hasAssessableText(cached)) return {source:'cache', data:await supplementCached(cached,asin,store,adapters,reserveSource,now)};
-  // Saved source was checked before claiming this visitor.
-  if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:await supplementCached(savedSource,asin,store,adapters,reserveSource,now)};
+  if (cached && hasAssessableText(cached)) return {source:'cache', data:allowCreativeSupplement ? await supplementCached(cached,asin,store,adapters,reserveSource,now) : cached};
+  if (savedSource && hasAssessableText(savedSource)) return {source:'saved_listing', data:allowCreativeSupplement ? await supplementCached(savedSource,asin,store,adapters,reserveSource,now) : savedSource};
   if ((cached?.creativeSupplement?.status==='completed' || savedSource?.creativeSupplement?.status==='completed')) throw new Unavailable('Saved source has insufficient listing text');
   const validatedAdapters = {...adapters};
   for (const name of LISTING_ORDER) {
@@ -161,7 +166,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     providerCompleted = true;
     result.value.listingCapturedAt = now;
     result.value.listingSource = result.provider;
-    if (result.provider === 'serpapi') result.value = await supplementCreative(result.value,asin,adapters,reserveSource,now);
+    if (allowCreativeSupplement && result.provider === 'serpapi') result.value = await supplementCreative(result.value,asin,adapters,reserveSource,now);
     await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
     await store.finishJob(asin);
     return {source:result.provider, data:result.value};
