@@ -32,6 +32,17 @@ const unsupportedMaintenance=entry=>{
  return /\b(?:maintenance|maintain(?:ing)?|re[- ]?tighten(?:ing)?|periodic(?:ally)?\s+(?:check|inspect))\b/i.test(wording)&&
    !/\b(?:mainten(?:ance|ance-free)|maintain|re[- ]?tighten|periodic(?:ally)?\s+(?:check|inspect(?:ion)?)|clean(?:ing)?\s+and\s+(?:care|maintain))\b/i.test(String(entry?.evidence||''));
 };
+// Product uses may be specific, but a general sport or application claim does
+// not establish an extreme weather condition or an endurance-length event.
+const unsupportedSpecificScenario=(entry,fields)=>{
+ const wording=[entry?.question,entry?.issue].filter(x=>typeof x==='string').join(' ');
+ const context=fields.join(' ');
+ const scenarios=[
+  [/\b(?:extreme|severe|harsh)\s+(?:outdoor\s+)?weather\b/i,/\b(?:extreme|severe|harsh)\s+(?:outdoor\s+)?weather\b/i],
+  [/\b(?:endurance\s+(?:event|race|training|activity)|multi[- ]hour)\b/i,/\b(?:endurance|multi[- ]hour|marathon|ultramarathon)\b/i],
+ ];
+ return scenarios.some(([mentioned,supported])=>mentioned.test(wording)&&!supported.test(context));
+};
 // High-precision concern categories avoid repetition within each section.
 // Similar themes can be useful across sections when one is an intent mapping
 // and the other is a buyer question. Unknown concerns are not guessed.
@@ -100,7 +111,7 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
-  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)||unsupportedIncludedHardware(entry,excerpts)||unsupportedMaintenance(entry)) {entry.status='insufficient'; continue;}
+  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)||unsupportedIncludedHardware(entry,excerpts)||unsupportedMaintenance(entry)||unsupportedSpecificScenario(entry,excerpts)) {entry.status='insufficient'; continue;}
   if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
    const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
    const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();

@@ -15,3 +15,7 @@ output.questions[0]={question:'How frequently should mounting hardware be checke
 assert.equal((await model(base)).questions.length,0,'A generic product name cannot imply a maintenance requirement');
 output.questions[0].evidence='Periodic inspection is recommended';
 assert.equal((await model({...base,bullets:['Periodic inspection is recommended']})).questions.length,1,'A real inspection claim can support a question about frequency');
+output.questions[0]={question:'Will the hanger work in extreme outdoor weather?',priority:'should',status:'opportunity',evidence:'Wall Mount Banjo Hanger',issue:'Clarify performance in extreme outdoor weather.'};
+assert.equal((await model(base)).questions.length,0,'Ordinary use does not establish extreme weather use');
+output.questions[0]={question:'Will it hold throughout multi-hour endurance events?',priority:'must',status:'partial',evidence:'locks in place through sweat and movement',issue:'Clarify how long it stays in place during multi-hour endurance events.'};
+assert.equal((await model({title:'Athletic wearable',bullets:['locks in place through sweat and movement'],textComplete:false})).questions.length,0,'Activity alone does not establish a multi-hour endurance event');
