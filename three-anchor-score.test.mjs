@@ -27,5 +27,5 @@ assert.equal(hasUsableReport(data),true,'existing valid numeric scores need no r
 assert.ok(analysis.score<=80);
 const provisional={...data,analysis:{...analysis,score:null}};
 assert.equal(hasUsableReport(provisional),false,'old unscored cache must be reanalysed');
-assert.equal(hasUsableReport({...provisional,analysis:{...provisional.analysis,scorePolicyRevision:2}}),true,'a fresh limited assessment is cached rather than retried indefinitely');
+assert.equal(hasUsableReport({...provisional,analysis:{...provisional.analysis,scorePolicyRevision:3}}),true,'a fresh limited assessment is cached rather than retried indefinitely');
 console.log('Strong three-anchor evidence scores; sparse/repeated evidence rejected; old score cache preserved.');

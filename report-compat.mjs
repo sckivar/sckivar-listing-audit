@@ -52,7 +52,7 @@ export function hasProvisionalReport(data) {
 export const hasUsableReport = data => {
   // Reassess old unscored results once using the updated coverage policy.
   // Keep their source snapshot; successful existing scores remain reusable.
-  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===2;
+  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===3;
   if (!hasCompletedAnalysis(data?.analysis)) return false;
   // Recompute from the source-validated observation instead of trusting a
   // cached or model-provided deduction. Unknown or unverified facts never
