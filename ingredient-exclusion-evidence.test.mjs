@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';
+import {gemini,openRouter,cloudflareBinding} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+async function run(evidence,question){const output={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>i?{question:'Other buying question '+i+'?',priority:'should',status:'insufficient'}:{question,priority:'must',status:'evident',evidence})};const listing={title:'Facial peeling gel',bullets:[evidence],textComplete:false};const reply=JSON.stringify(output);const gs=()=>Promise.resolve(Response.json({candidates:[{content:{parts:[{text:reply}]}}]}));const os=()=>Promise.resolve(Response.json({choices:[{message:{content:reply}}]}));return Promise.all([gemini('fake',gs)(listing),openRouter('fake',os)(listing),cloudflareBinding({run:async()=>({response:reply})})(listing)]);}
+for(const evidence of ['Natural Ingredients','material type free: Natural Ingredients','Organic'])for(const r of await run(evidence,'What specific ingredients are excluded from this formula?'))assert.equal(r.assessmentStatuses.questions[0].status,'insufficient');
+for(const r of await run('Free from parabens and synthetic fragrances','Which ingredients is this formula free from?'))assert.equal(r.assessmentStatuses.questions[0].status,'evident');
+for(const r of await run('Natural Ingredients','Does this product describe its ingredients as natural?'))assert.equal(r.assessmentStatuses.questions[0].status,'evident');
+console.log('All three AI adapters reject generic natural descriptors as proof of exclusions, preserving explicit exclusions and natural-description questions.');

@@ -153,6 +153,10 @@ const check=(out,content,listing)=>{
  // Cross-check all captured fields before accepting sensitive product claims.
  const contextText=[content.title,...content.bullets,content.description].join(' ');
  for(const entry of [...out.semantic,...out.questions]) {
+  // A generic natural/organic descriptor cannot answer which ingredients
+  // are excluded or identify pharmacologically active ingredients. Some
+  // providers put this value under a misleading "material type free" label.
+  if (entry.status==='evident' && /\b(?:excluded|free (?:of|from)|does not contain|without|active ingredients?)\b/i.test(entry.question||'') && /^(?:(?:material type free|material features|ingredients?)\s*:\s*)?(?:all[- ]?)?(?:natural|organic)(?:\s+ingredients?)?[.!]?$/i.test(String(entry.evidence||'').trim())) {entry.status='insufficient';continue;}
   // Medical questions or claims must be anchored to the same condition in
   // the supplied evidence. A related symptom, such as snoring, is not proof
   // that a product treats a diagnosis such as sleep apnea.
