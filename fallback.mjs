@@ -6,13 +6,21 @@ export class Pending extends Error {
 export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
 export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000}={}) {
-  let bestPartial=null, bestScored=null, lastAiFailure=null;
+  let bestPartial=null, bestScored=null, lastAiFailure=null, stopped=false;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
   const collectedSemantic = new Map(), collectedQuestions = new Map();
   // Product sources remain strictly sequential: hedging only applies to AI.
   const invoke = async name => {
-    if (!adapters[name] || !await reserve(name)) return {skipped:true};
-    return {value:await adapters[name](input)};
+    if (!adapters[name]) return {skipped:true};
+    for (let attempt=0; ; attempt++) {
+      // A retry is a new billable request: reserve it separately, and avoid
+      // making late calls once a concurrently running backup has succeeded.
+      if (stopped || !await reserve(name) || stopped) return {skipped:true};
+      try { return {value:await adapters[name](input)}; }
+      catch (error) {
+        if (stopped || order!==AI_ORDER || name!=='gemini' || attempt!==0 || error?.message!=='HTTP_503') throw error;
+      }
+    }
   };
   const settled = name => invoke(name).then(result=>({name,result}), error=>({name,error}));
   async function* attempts() {
@@ -39,7 +47,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
         yield outcome;
         if(!pending.size)startNext();
       }
-    } finally {clearTimeout(timer)}
+    } finally {stopped=true;clearTimeout(timer)}
   }
   for await (const outcome of attempts()) {
     const name=outcome.name;

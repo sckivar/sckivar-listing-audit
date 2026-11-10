@@ -9,7 +9,7 @@ const run=async(bullets,override=()=>{})=>{
   return gemini('fake',fetcher)({title:'Salmon dog treats',bullets,textComplete:false});
 };
 let report=await run(['68% less saturated fat and avoids chemicals and antibiotics']);
-assert.equal(report.analysisRevision,27,'Updated analyses carry the new cache revision');
+assert.equal(report.analysisRevision,28,'Updated analyses carry the new cache revision');
 assert.equal(report.semantic.length,1);
 assert.equal(report.semantic[0].id,'differentiation');
 assert.equal(report.semantic[0].evidence,'68% less saturated fat');
