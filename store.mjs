@@ -127,8 +127,11 @@ export class AuditStore {
       const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
       const verified=supplement.creativeSupplement?.provider==='rainforest' && supplement.creativeSupplement.status==='completed' && supplement.creativeSupplement.asinVerified===asin;
       const aPlus=combine(current.aPlus,supplement.aPlus);
-      const verifiedType=verified&&aPlus===true&&supplement.creativeSupplement.aPlus===true&&supplement.creativeSupplement.aPlusType==='premium'&&supplement.aPlusType==='premium'&&current.aPlusType!=='basic';
-      const next={...(verified?fillGallery(current,supplement):current),aPlus,aPlusType:verifiedType?'premium':current.aPlusType||'unknown',brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
+      const supplementType=['basic','premium'].includes(supplement.aPlusType)?supplement.aPlusType:'unknown';
+      const currentType=['basic','premium'].includes(current.aPlusType)?current.aPlusType:'unknown';
+      const verifiedType=verified&&aPlus===true&&supplement.creativeSupplement.aPlus===true&&supplementType!=='unknown'&&supplement.creativeSupplement.aPlusType===supplementType;
+      const type=verifiedType?(currentType==='unknown'||currentType===supplementType?supplementType:'unknown'):currentType;
+      const next={...(verified?fillGallery(current,supplement):current),aPlus,aPlusType:type,brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
       if(next.supplementText!==current.supplementText && next.supplementText)delete next.analysis;
       const updated=await this.db.prepare(`UPDATE listing_cache SET payload=? WHERE asin=? AND marketplace='US' AND postal_code='10001' AND payload=? RETURNING payload`).bind(JSON.stringify(next),asin,row.payload).first();
       if(updated) return next;
