@@ -149,6 +149,7 @@ export default {
     if (!/^[A-Z0-9]{10}$/.test(asin)) return new Response(JSON.stringify({error:'Enter a valid ASIN.'}), {status:400,headers});
     const teamTest=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}); if (asin === sample.asin) {
       if (env.LIVE_AUDIT_ENABLED === 'true') {
+        if(request.headers.get('x-audit-report-version')!=='rules-v7')return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
         if (!env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
         try { if (env.AUDIT_VISITOR_LIMIT_ENABLED!=='false' && !await claimListingForIp(request, asin, env.AUDIT_IP_SECRET, new AuditStore(env.AUDIT_DB),teamTest,{enforceEmail:env.AUDIT_EMAIL_LIMIT_ENABLED==='true'})) return Response.json({error:'This connection has already used its free listing check.'},{status:429,headers}); }
         catch { return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers}); }
@@ -167,7 +168,6 @@ export default {
         } catch { /* fall back to the embedded fixture */ }
       }
       if(env.LIVE_AUDIT_ENABLED==='true') {
-        if(request.headers.get('x-audit-report-version')!=='rules-v6')return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
         try {
           const store=new AuditStore(env.AUDIT_DB);
           const work=analyzeFixture({fixture:saved,db:env.AUDIT_DB,store,analyze:input=>analyzeListing(env,store,input)});
@@ -183,7 +183,7 @@ export default {
     }
     // Old open tabs cannot render the revised score format. Reject before any
     // source or AI reservation, so a refresh never consumes provider quota.
-    if (request.headers.get('x-audit-report-version')!=='rules-v6') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
+    if (request.headers.get('x-audit-report-version')!=='rules-v7') return Response.json({error:'Please refresh the page to see your report.'},{status:409,headers});
     // Explicit opt-in and durable storage are required before any provider can
     // run. Never treat unset credentials or budgets as enabled.
     if (env.LIVE_AUDIT_ENABLED !== 'true' || !env.AUDIT_DB || !env.AUDIT_IP_SECRET) return Response.json({error:'Live listing data is not available in this preview.'},{status:503,headers});
@@ -198,7 +198,7 @@ export default {
       // A finite lifetime limit is mandatory even when the source account is
       // configured for native allowance; cached ASINs never take this path.
       const rainforestSupplementCap=Number(env.RAINFOREST_LIFETIME_CAP);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env),allowNewCreativeSupplement:true,rainforestSupplementCap});
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env),allowNewCreativeSupplement:false,rainforestSupplementCap});
       result.data=safeCreativeEvidence(result.data);
       if (hasUsableReport(result.data)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {ANALYSIS_REVISION} from './report-compat.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
 import worker from './worker.mjs';
@@ -6,7 +7,6 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {createLeadInvite} from './lead-access.mjs';
 import {facts} from './test-distinct-facts.mjs';
-import {ANALYSIS_REVISION} from './report-compat.mjs';
 
 const sql=new DatabaseSync(':memory:');sql.exec(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
 const db={prepare(query){let args=[];return{bind(...v){args=v;return this},async first(){return sql.prepare(query).get(...args)??null},async run(){return sql.prepare(query).run(...args)},async all(){return {results:sql.prepare(query).all(...args)}}}}};
@@ -25,10 +25,10 @@ let response=await worker.fetch(req(asin,'rules-v5','wrong@example.com'),env);as
 response=await worker.fetch(req(asin,'rules-v5'),env);assert.equal(response.status,409);assert.match((await response.json()).error,/refresh/i);assert.equal(aiCalls,0,'old client cannot spend AI quota');
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM provider_usage').get().n,0,'old client cannot reserve any provider');
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM visitor_allowance').get().n,0,'old client is rejected before the visitor claim');
-response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);
+response=await worker.fetch(req(asin,'rules-v7'),env);assert.equal(response.status,200);
 const data=(await response.json()).data;assert.equal(data.analysis.analysisRulesVersion,3);assert.equal(data.analysis.analysisRevision,ANALYSIS_REVISION);assert.equal(data.analysis.textScore,81);assert.equal(data.analysis.score,65);assert.equal(data.analysis.scoreMethod,'preliminary-80-v1');assert.equal(data.listingCapturedAt,now-30*24*60*60*1000+600000);assert.equal(aiCalls,1);assert.ok(sql.prepare('SELECT expires_at FROM listing_cache').get().expires_at<=data.listingCapturedAt+30*24*60*60*1000,'reanalysis must not extend the maximum source lifetime');
 const usage=sql.prepare('SELECT provider FROM provider_usage').all();assert.equal(Array.from(usage,x=>x.provider).join(','),'ai_cloudflare','saved listing requires no listing-provider calls');
-response=await worker.fetch(req(asin,'rules-v6'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
+response=await worker.fetch(req(asin,'rules-v7'),env);assert.equal(response.status,200);assert.equal(aiCalls,1,'corrected result is reused without repeating AI or provider calls');
 response=await worker.fetch(req(asin,'rules-v5'),env);assert.equal(response.status,409);assert.equal(aiCalls,1,'old clients cannot re-run AI on a completed report');
 response=await worker.fetch(new Request('https://audit.example.test/listing-readiness-live.js'),{ASSETS:{fetch:async()=>new Response('script',{headers:{'cache-control':'public,max-age=86400'}})}});assert.equal(response.headers.get('cache-control'),'no-store','updated client code is not retained by browsers after a release');
 response=await worker.fetch(req(sample.asin),{});assert.equal(response.status,200);assert.equal((await response.json()).source,'saved_snapshot','preview sample works without a new header');

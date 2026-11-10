@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {cloudflareBinding} from './analysis-providers.mjs';
-import {hasUsableReport} from './report-compat.mjs';
+import {hasUsableReport,compatibleReport} from './report-compat.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 import {facts} from './test-distinct-facts.mjs';
 
@@ -20,13 +20,16 @@ assert.ok(hasUsableReport({...base,analysis:textOnly}));
 
 const missing={...base,imageCount:4,imageCountComplete:true,aPlus:false,brandStory:false,videoCount:0,videoCountScope:'product_gallery'};
 const scored=await assess(missing);
-assert.equal(scored.creativeDeduction,12);
-assert.equal(scored.scoreMethod,'preliminary-listing-v2');
-assert.equal(scored.score,Math.max(0,textOnly.score-12));
-assert.ok(hasUsableReport({...missing,analysis:scored}), 'verified observations and score agree');
-assert.ok(!hasUsableReport({...missing,analysis:{...scored,creativeDeduction:4}}), 'a manipulated deduction is rejected');
-assert.ok(!hasUsableReport({...missing,imageCount:7,analysis:scored}), 'a score from different creative evidence is rejected');
-
+assert.equal(scored.creativeDeduction,undefined);
+assert.equal(scored.scoreMethod,'preliminary-80-v1');
+assert.equal(scored.score,textOnly.score,'hidden creative findings do not affect the displayed score');
+assert.ok(hasUsableReport({...missing,analysis:scored}));
+const cachedLegacy={...scored,score:Math.max(0,textOnly.score-12),creativeDeduction:12,scoreMethod:'preliminary-listing-v2'};
+assert.ok(hasUsableReport({...missing,analysis:cachedLegacy}),'validated creative-weighted cached assessment remains reusable');
+assert.ok(!hasUsableReport({...missing,analysis:{...cachedLegacy,creativeDeduction:4}}),'a manipulated legacy deduction is rejected');
+const converted=compatibleReport({...missing,analysis:cachedLegacy},'rules-v7');
+assert.equal(converted.ok,true);assert.equal(converted.data.analysis.score,textOnly.score);assert.equal(converted.data.analysis.creativeDeduction,undefined);
+assert.equal(compatibleReport({...missing,analysis:cachedLegacy},'rules-v6').status,409,'stale client must refresh');
 const unverified=safeCreativeEvidence({...base,listingSource:'serpapi',aPlus:false,brandStory:false,imageCount:4,imageCountComplete:false,videoCount:0});
 const unverifiedScore=await assess(unverified);
 assert.equal(unverifiedScore.score,textOnly.score,'unverified creative fields cannot lower the score');

@@ -34,8 +34,7 @@ assert.equal(visual.visual.aPlus,null,'conflicting enhanced-content signals do n
 visual=globalThis.SckivarAssessment.assess({aPlus:true,aPlusType:'basic',aPlusModules:[{scope:'product_description',kind:'premium_carousel'}]});
 assert.equal(visual.aPlusType,'unknown','contradictory module and declared type are unknown');
 const view=readFileSync(new URL('./public/listing-readiness-live.js',import.meta.url),'utf8');
-assert.match(view,/A\+ Content Opportunity/);
-assert.match(view,/aPlus:input\.aPlus===false\?'A\+ Content Missing'/,'missing label requires an explicit absence');
+assert.doesNotMatch(view,/Creative Opportunities|A\+ Content Missing/,'creative section is hidden');
 visual=globalThis.SckivarAssessment.assess({imageCount:4,imageCountComplete:false});
 assert.match(visual.visual.images,/4 product images were found in the available listing data/);
 assert.doesNotMatch(visual.visual.images,/missing/i);
@@ -45,7 +44,7 @@ visual=globalThis.SckivarAssessment.assess({imageCount:0,imageCountComplete:fals
 assert.equal(visual.visual.images,null,'an unverified zero may be an extraction failure');
 visual=globalThis.SckivarAssessment.assess({imageCount:7,imageCountComplete:false});
 assert.equal(visual.visual.images,null,'do not invent an image opportunity at the benchmark');
-assert.match(view,/images:missing\?'Missing Images':'Image Opportunity'/);
+
 console.log('Explicit Premium A+ indicator and scoped gallery video checks pass; ambiguous fields remain unknown.');
 
 visual=globalThis.SckivarAssessment.assess({imageCount:3,imageCountComplete:false,aPlus:null,brandStory:null,videoCount:null});
