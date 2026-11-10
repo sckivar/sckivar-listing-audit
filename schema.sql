@@ -31,3 +31,10 @@ CREATE TABLE IF NOT EXISTS visitor_allowance (
   asin TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- Reserve one audit per ASIN and month so retries do not count twice.
+CREATE TABLE IF NOT EXISTS audit_reservations (
+  period TEXT NOT NULL,
+  asin TEXT NOT NULL,
+  PRIMARY KEY (period, asin)
+);

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {cloudflareBinding} from './analysis-providers.mjs';
+
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const response={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Other question ${i}?`,priority:'should',status:'insufficient'}))};
+response.questions[0]={question:'What cross-contact precautions support the allergen-free claim?',priority:'must',status:'partial',evidence:'Free from the top 9 allergens',issue:'If not already clear elsewhere on the page, explain the cross-contact precautions behind this claim so buyers can assess whether the cookies suit their needs.'};
+response.questions[1]={question:'How many cookies are in each individually wrapped pack?',priority:'must',status:'partial',evidence:'Individually wrapped cookies',issue:'If not already clear elsewhere on the page, specify the number of cookies per wrapped pack so shoppers can plan portions.'};
+let request;
+const binding={run:async(_model,options)=>{request=options;return {response:JSON.stringify(response)}}};
+const listing={title:'Example cookies',bullets:['Free from the top 9 allergens','Individually wrapped cookies'],textComplete:false};
+const report=await cloudflareBinding(binding)(listing);
+const prompt=request.messages.find(x=>x.role==='system').content;
+assert.match(prompt,/Prioritize distinct, consequential practical questions prompted by specific product claims/i);
+assert.match(prompt,/explicit allergen-free claim can prompt a question about cross-contact precautions/i);
+assert.match(prompt,/individually wrapped products can prompt a question about the number of items in each individual pack/i);
+assert.match(prompt,/if it answers the question, mark it evident/i);
+assert.match(prompt,/do not claim the full page omits the answer/i);
+assert.equal(report.questions.length,2,'Distinct, source-anchored questions can both survive');
+assert.equal(report.questions[0].evidence,'Free from the top 9 allergens');
+assert.equal(report.questions[1].evidence,'Individually wrapped cookies');
+for(const question of report.questions)assert.doesNotMatch(question.issue,/listing (?:is missing|does not)|(?:is|are) absent/i,'A partial source cannot establish a full-page omission');
+const unsupported=await cloudflareBinding(binding)({title:'Example cookies',bullets:[],textComplete:false});
+assert.equal(unsupported.questions.length,0,'The same suggestions fail when their quotes are not in the captured source');
+console.log('Claim-specific buying questions remain conditional and evidence-anchored.');

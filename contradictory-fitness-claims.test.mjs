@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {cloudflareBinding} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const output={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:i===0?'Can I use these strips for other sports besides running?':i===1?'How do these strips affect oxygen delivery during exercise?':`Buyer question ${i}?`,priority:'should',status:i<2?'partial':'insufficient',...(i===0?{evidence:'Designed for runners and strength athletes.',issue:'Clarify whether the strips support other sports besides running.'}:i===1?{evidence:'Help improve oxygen delivery.',issue:'Explain how much the strips improve oxygen delivery during exercise.'}:{})}))};
+const listing={title:'Performance nasal strips',bullets:['Designed for runners and strength athletes.','Help improve oxygen delivery.'],textComplete:false};
+const run=cloudflareBinding({run:async()=>({response:JSON.stringify(output)})});
+const result=await run(listing);
+assert.equal(result.assessmentStatuses.questions[0].status,'insufficient');
+assert.equal(result.assessmentStatuses.questions[1].status,'insufficient');
+const negativeOutput=structuredClone(output); negativeOutput.questions[0].evidence='Designed for runners.';
+const negativeRun=cloudflareBinding({run:async()=>({response:JSON.stringify(negativeOutput)})});
+const negative=await negativeRun({...listing,bullets:['Designed for runners.','Not suitable for strength athletes.','Help improve oxygen delivery.']});
+assert.equal(negative.assessmentStatuses.questions[0].status,'partial');
+assert.equal(negative.assessmentStatuses.questions[1].status,'insufficient');
+console.log('Fitness and oxygen claims are checked against available evidence.');

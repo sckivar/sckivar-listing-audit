@@ -9,7 +9,7 @@ export async function submitDetailedAudit(request, {db, allow, inviteSecret, now
  if(!origin || origin!==new URL(request.url).origin) return Response.json({error:'Invalid request origin'}, {status:403});
  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return Response.json({error:'Invalid request'}, {status:415});
  const length=Number(request.headers.get('content-length')); if(Number.isFinite(length)&&length>4096)return Response.json({error:'Invalid request'}, {status:413});
- let payload; try { const text=await request.text(); if(text.length>4096)throw Error(); payload=JSON.parse(text); } catch {return Response.json({error:'Invalid request'}, {status:400})}
+ let payload; try { const text=await request.text(); if(text.length>4096)throw Error(); payload=JSON.parse(text); if(!payload || typeof payload!=='object' || Array.isArray(payload))throw Error(); } catch {return Response.json({error:'Invalid request'}, {status:400})}
  if(!await validateLeadInvite(payload.invite,payload.email,inviteSecret,now()))return Response.json({error:'Use the email address associated with your invitation.'},{status:403});
  if(!db || typeof allow!=='function' || !await allow(request))return Response.json({error:'Please try again later'}, {status:429});
  // A per-click idempotency token is retained by the browser when retrying a

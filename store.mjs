@@ -1,3 +1,4 @@
+import {fillGallery} from './gallery-evidence.mjs';
 // D1-backed accounting. Limits are explicitly configured and default to zero.
 // A reservation is intentionally not refunded: a timed-out request may be billed.
 export class AuditStore {
@@ -101,7 +102,7 @@ export class AuditStore {
         if(old.listingCapturedAt===payload.listingCapturedAt && old.supplementText && old.supplementText!==payload.supplementText && payload.analysis) throw new Error('Source changed during analysis');
         const newerCooldown=before?.status==='not_reserved'&&incoming?.status==='not_reserved'&&Number(before.retryAfter)>Number(incoming.retryAfter);
         const terminalBeatsCooldown=before&&before.status!=='not_reserved'&&incoming?.status==='not_reserved';
-        if(before&&old.listingCapturedAt===payload.listingCapturedAt&&(!incoming||terminalBeatsCooldown||newerCooldown)) value={...payload,aPlus:old.aPlus,brandStory:old.brandStory,supplementText:old.supplementText,creativeSupplement:before};
+        if(before&&old.listingCapturedAt===payload.listingCapturedAt&&(!incoming||terminalBeatsCooldown||newerCooldown)) value={...fillGallery(payload,old),aPlus:old.aPlus,brandStory:old.brandStory,supplementText:old.supplementText,creativeSupplement:before};
       }}
       if(row){const result=await this.db.prepare(`UPDATE listing_cache SET payload=?,expires_at=? WHERE asin=? AND marketplace='US' AND postal_code='10001' AND payload=? RETURNING asin`).bind(JSON.stringify(value),expiresAt,asin,row.payload).first();if(result)return;}
       else {const result=await this.db.prepare(`INSERT INTO listing_cache (asin,marketplace,postal_code,payload,expires_at) VALUES (?,'US','10001',?,?) ON CONFLICT(asin,marketplace,postal_code) DO NOTHING RETURNING asin`).bind(asin,JSON.stringify(value),expiresAt).first();if(result)return;}
@@ -120,7 +121,8 @@ export class AuditStore {
       if(current.listingCapturedAt!==originalCapture) return null;
       if(current.creativeSupplement && !(current.creativeSupplement.status==='not_reserved' && Number.isSafeInteger(current.creativeSupplement.retryAfter) && current.creativeSupplement.retryAfter<=now)) return current;
       const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
-      const next={...current,aPlus:combine(current.aPlus,supplement.aPlus),brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
+      const verified=supplement.creativeSupplement?.provider==='rainforest' && supplement.creativeSupplement.status==='completed' && supplement.creativeSupplement.asinVerified===asin;
+      const next={...(verified?fillGallery(current,supplement):current),aPlus:combine(current.aPlus,supplement.aPlus),brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
       if(next.supplementText!==current.supplementText && next.supplementText)delete next.analysis;
       const updated=await this.db.prepare(`UPDATE listing_cache SET payload=? WHERE asin=? AND marketplace='US' AND postal_code='10001' AND payload=? RETURNING payload`).bind(JSON.stringify(next),asin,row.payload).first();
       if(updated) return next;
@@ -133,6 +135,25 @@ export class AuditStore {
       VALUES (?, 'dispatching', ?) ON CONFLICT(asin) DO NOTHING RETURNING asin`)
       .bind(asin, now).first();
     return !!row;
+  }
+
+  // Analysis calls have a bounded timeout. Unlike a listing-provider dispatch,
+  // an abandoned analysis can be retried after its lease expires. The token
+  // prevents an older request from releasing a newer request's lease.
+  async beginAnalysisJob(key, now = Date.now()) {
+    if (!/^(?:analysis|fixture-analysis):[A-Z0-9]{10}$/.test(key)) throw new Error('Invalid analysis job');
+    const token = crypto.randomUUID();
+    const row = await this.db.prepare(`INSERT INTO listing_jobs (asin, state, snapshot_id, updated_at)
+      VALUES (?, 'dispatching', ?, ?) ON CONFLICT(asin) DO UPDATE SET
+      state='dispatching', snapshot_id=excluded.snapshot_id, updated_at=excluded.updated_at
+      WHERE listing_jobs.state='dispatching' AND listing_jobs.updated_at < ? RETURNING snapshot_id`)
+      .bind(key, token, now, now - 180000).first();
+    return row?.snapshot_id === token ? token : null;
+  }
+
+  async finishAnalysisJob(key, token) {
+    await this.db.prepare("DELETE FROM listing_jobs WHERE asin = ? AND state = 'dispatching' AND snapshot_id = ?")
+      .bind(key, token).run();
   }
 
   async setJob(asin, state, snapshotId, now = Date.now()) {

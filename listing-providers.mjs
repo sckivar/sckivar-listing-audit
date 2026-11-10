@@ -14,18 +14,7 @@ const normalized = (asin, item) => ({asin, marketplace:'US', requestedPostalCode
 // reserved its allowance, so a timeout is never treated as a free request.
 const getResponse = async (fetcher, url, timeoutMs = 15000) => { try { return await fetcher(url,{signal:AbortSignal.timeout(timeoutMs)}); } catch { throw new Unavailable(); } };
 const parseResponse = async res => { try { return await res.json(); } catch { throw new Unavailable('Malformed provider response'); } };
-// Only an actual Amazon media URL in an image field counts as positive A+
-// evidence. Do not treat arbitrary listing text or a lookalike domain as proof.
-const hasAmazonEnhancedMedia = value => {
-  if (Array.isArray(value)) return value.some(hasAmazonEnhancedMedia);
-  if (!value || typeof value !== 'object') return false;
-  return Object.entries(value).some(([key, child]) => {
-    if (key === 'image' && typeof child === 'string') {
-      try { const url = new URL(child); return url.protocol === 'https:' && url.hostname === 'm.media-amazon.com' && /^\/images\/S\/aplus-media/i.test(url.pathname); } catch { return false; }
-    }
-    return hasAmazonEnhancedMedia(child);
-  });
-};const serpDescription = (data, item) => {
+const serpDescription = (data, item, asin) => {
   const parts=[];
   const add = value => { if (typeof value === 'string' && value.trim()) parts.push(value.trim()); };
   if(Array.isArray(data.item_ingredients)) for(const value of data.item_ingredients) add(value); if(Array.isArray(data.important_information)) for(const section of data.important_information) { if(!section || typeof section!=='object' || typeof section.text!=='string') continue; add(typeof section.title==='string' ? section.title+': '+section.text : section.text); } if(data.item_specifications && typeof data.item_specifications==='object' && !Array.isArray(data.item_specifications)) for(const [label,value] of Object.entries(data.item_specifications)) { const scalar=typeof value==='string'||(typeof value==='number'&&Number.isFinite(value))?String(value):null; const array=Array.isArray(value)?value.filter(v=>typeof v==='string'||(typeof v==='number'&&Number.isFinite(v))).map(String).join(', '):null; if(scalar||array)add(label+': '+(scalar||array)); } if(Array.isArray(data.product_features)) for(const section of data.product_features){ if(!section || typeof section!=='object') continue; add(section.title); add(section.text); add(section.description); if(Array.isArray(section.features)) for(const feature of section.features){if(typeof feature==='string'){add(feature);continue;} if(!feature || typeof feature!=='object') continue; add(feature.title); if(Array.isArray(feature.values)) for(const value of feature.values) add(value);}} add(item.description);
@@ -33,6 +22,29 @@ const hasAmazonEnhancedMedia = value => {
     if (!section || typeof section !== 'object') continue;
     add(section.title); add(section.text);
     if (Array.isArray(section.features)) for (const feature of section.features) { if(typeof feature==='string') add(feature); else {add(feature?.title); add(feature?.text);} }
+    // These are listing-description fields in SerpApi's product response.
+    // Keep their text with the original listing so the assessment does not
+    // call an answered question a gap. Never flatten comparison rows here:
+    // those rows may describe different ASINs, not the requested product.
+    if (Array.isArray(section.highlights)) for (const highlight of section.highlights) add(highlight);
+    const interactive = section.interactive;
+    if (interactive && typeof interactive === 'object' && !Array.isArray(interactive)) {
+      const texts = Array.isArray(interactive.texts) ? interactive.texts : [interactive.texts];
+      for (const text of texts) if (text && typeof text === 'object' && !Array.isArray(text)) { add(text.title); add(text.text); }
+    }
+  }
+  // Product Details is a separate, category-dependent SerpApi object. Its
+  // specifications can answer questions that are absent from the bullets.
+  // Only retain product facts, not seller, ranking or customer-review data;
+  // reject the whole object if it identifies a different variation.
+  const details=data.product_details;
+  const detailFields=['product_dimensions','item_dimensions','item_weight','units','unit_count','number_of_items','package_quantity','item_form','material','material_type','material_type_free','material_features','product_benefits','active_ingredients','scent_name','skin_type','age_range_description','recommended_uses_for_product','specific_uses_for_product','included_components','size','color','capacity','voltage','power_source','is_dishwasher_safe'];
+  if(details && typeof details==='object' && !Array.isArray(details) && (details.asin==null || (typeof details.asin==='string' && details.asin.toUpperCase()===asin))) {
+    for(const field of detailFields) {
+      const value=details[field];
+      if(typeof value==='string' && value.trim()) add(field.replaceAll('_',' ')+': '+value.trim().slice(0,1000));
+      else if(typeof value==='number' && Number.isFinite(value)) add(field.replaceAll('_',' ')+': '+String(value));
+    }
   }
   return [...new Set(parts)].join('\n').slice(0,12000) || null;
 };
@@ -55,12 +67,10 @@ export function serpApi(key, fetcher=fetch, timeoutMs=15000) {
     const imageCount=ids.length && ids.every(Boolean) ? new Set(ids).size : null; const imageUrls=ids.length && ids.every(Boolean) ? rawImages.filter((link,i)=>{const u=new URL(link); return ids.indexOf(ids[i])===i && !u.username && !u.password && !u.port && !u.search && !u.hash;}).slice(0,7) : [];
     const rawBrand=typeof item.brand==='object'?item.brand?.name:item.brand;
     const brand=typeof rawBrand==='string'?rawBrand.replace(/^\s*brand\s*:\s*/i,'').replace(/^\s*visit the\s+(.+?)\s+store\s*$/i,'$1').trim():null;
-    // SerpApi places enhanced modules in product_description. A positive
-    // Amazon A+ media URL is evidence of content, but absence of that field
-    // does not establish that A+ or a Brand Story is missing.
-    const hasEnhancedMedia=Array.isArray(data.product_description) && hasAmazonEnhancedMedia(data.product_description);
+    // A+ and Brand Story can both contain images from the same Amazon media
+    // path. A URL without a verified module scope does not establish either.
     const videoCount=Array.isArray(data.videos)&&data.videos.length>0?data.videos.length:null;
-    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageCountComplete:false,imageUrls,aPlus:hasEnhancedMedia?true:null,brandStory:null,videoCount});
+    return normalized(asin,{title:item.title,brand,description:serpDescription(data,item,asin),bullets:Array.isArray(data.about_item)?data.about_item.filter(x=>typeof x==='string'):[],imageCount,imageCountComplete:false,imageUrls,aPlus:null,brandStory:null,videoCount});
   };
 }
 // Rainforest documents main_image separately from its other images. Only
@@ -98,9 +108,16 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
     const plus=item.a_plus_content||{};
     const safeLine = value => { if(typeof value!=='string')return ''; const text=/[<>]/.test(value)?extractAplusText(value):value; return (text||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,2000); };
     const aPlusText=safeLine(plus.body_text)||extractAplusText(plus.body)||'';
+    // Image-only enhanced content has no extractable text. An explicit
+    // absence flag conflicts with an enhanced media image in the body, so
+    // suppress the missing-content claim rather than treating empty text as
+    // proof. The image alone does not identify Basic versus Premium A+.
+    const enhancedImage=typeof plus.body==='string' && [...plus.body.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].some(match=>{
+      try { const u=new URL(match[1]); return u.protocol==='https:' && u.hostname==='m.media-amazon.com' && !u.username && !u.password && !u.port && /^\/images\/S\/aplus-media/i.test(u.pathname); } catch { return false; }
+    });
     const extraParts=[safeLine(item.description),...(Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)):[]),aPlusText].filter(Boolean);
     const supplementText=[...new Set(extraParts)].join('\n').slice(0,10000)||null;
-    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&aPlusText?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
+    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,brandStory:rainforestBrandStory(plus),videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly

@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {gemini} from './analysis-providers.mjs';
+import {unsupportedCalorieQuestion} from './calorie-question-evidence.mjs';
+const title='Gluten Free Partake Crunchy Chocolate Chip Cookies - Safe School & Office Snack (20 Packs, 0.67 oz)';
+const other='Every cookie and cracker is baked without the top 9 allergens.';
+const listing={title,bullets:[other],textComplete:false};
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const make=()=>({semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Specific shopper question ${i}?`,priority:'must',status:'insufficient'}))});
+let model=make();const run=()=>gemini('fake',async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(model)}]}}]}))(listing);
+model.questions[0]={question:'What is the exact weight or calorie count per individual snack pack?',priority:'must',status:'partial',evidence:'20 Packs, 0.67 oz',issue:'Clarify the nutritional breakdown per individual snack pack so shoppers can make an informed purchase.'};
+let result=await run();assert.equal(result.questions.length,0,'a pack-weight excerpt cannot substantiate calorie information or a mixed unresolved question');
+const q=model.questions[0];assert.equal(unsupportedCalorieQuestion(q,[title]),true);
+assert.equal(unsupportedCalorieQuestion({...q,evidence:'Nutrition facts: 120 calories per serving.',issue:'Clarify the calorie count per pack.'},[title]),true,'a mixed question is not presented when its issue addresses only calories');
+assert.equal(unsupportedCalorieQuestion({...q,evidence:'Nutrition facts: 120 calories per serving.',issue:'Clarify the weight and calorie count per pack.'},[title]),true,'a cited pack size prevents treating that size as unanswered');
+assert.equal(unsupportedCalorieQuestion({...q,question:'What is the calorie count per individual pack?',evidence:'Nutrition facts: 120 calories per serving.',issue:'Clarify the calorie count per pack.'},[title]),false,'a specific, nutrition-anchored calorie question remains eligible');
+assert.equal(unsupportedCalorieQuestion({...q,question:'What is the weight of each cookie?',evidence:'20 Packs, 0.67 oz',issue:'Clarify the weight per cookie so shoppers can compare portions.'},[title]),false,'per-cookie weight is distinct from pack weight');
+assert.equal(unsupportedCalorieQuestion({...q,question:'Are these cookies suitable for school snacks?',evidence:other,issue:'Clarify school-snack suitability for relevant diets.'},[title]),false,'an unrelated buyer question is unchanged');
+console.log('Mixed weight/calorie questions and ungrounded nutritional findings are rejected without suppressing distinct supported questions.');

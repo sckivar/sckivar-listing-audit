@@ -59,16 +59,25 @@ function assess(input){
  const basic=modules.length>0 && input.aPlusModulesComplete===true && modules.every(m=>basicKinds.has(m.kind));
  const moduleType=premium?'premium':basic?'basic':null;
  const declaredType=['premium','basic'].includes(input.aPlusType)?input.aPlusType:null;
- const contradictory=(moduleType&&declaredType&&moduleType!==declaredType)||(input.aPlus===false&&(moduleType||declaredType));
+ // Even an incomplete module list proves some A+ is present; completeness is
+ // only needed to classify it as Basic. Conflicting evidence must not produce
+ // a false claim that the listing has no A+ content.
+ const contradictory=(moduleType&&declaredType&&moduleType!==declaredType)||(input.aPlus===false&&(modules.some(m=>premiumKinds.has(m.kind)||basicKinds.has(m.kind))||declaredType));
  const plusType=contradictory?'unknown':(moduleType||declaredType||'unknown');
  const plusPresent=contradictory?null:input.aPlus;
  const upgrade=plusType==='basic'?'Consider upgrading Basic A+ to Premium A+':null;
  const imageOpportunity=count===null||count>=7?null:input.imageCountComplete===true?`${7-count} more ${7-count===1?'image':'images'} missing against the seven-image benchmark`:count>0?`${count} product ${count===1?'image was':'images were'} found in the available listing data. More images could answer buyer questions.`:null;
- const visual={images:imageOpportunity,brandStory:input.brandStory===false?'Your listing is missing a Brand Story. Introduce the people, purpose, and values behind your brand to help shoppers connect with it beyond the product.':null,aPlus:plusType==='premium'?'Stronger Premium A+ content can make your product benefits easier to understand.':plusType==='basic'?upgrade:plusPresent===false?'Adding A+ Content can help shoppers understand your product’s benefits.':plusPresent===true?'More benefit-led visuals and modules could help shoppers understand your product more clearly.':null,video:videoCount===0?'Listing video missing':null};
- // Only a verified category may activate the US non-media rule. A raw or
- // guessed category from a provider is not enough to make a policy claim.
+ // Presence alone says nothing about the quality of existing A+ content.
+ // Only flag a verifiable absence or a known Basic-to-Premium upgrade.
+ const visual={images:imageOpportunity,brandStory:input.brandStory===false?'Your listing is missing a Brand Story. Introduce the people, purpose, and values behind your brand to help shoppers connect with it beyond the product.':null,aPlus:plusType==='basic'?upgrade:plusPresent===false?'Adding A+ Content can help shoppers understand your product’s benefits.':null,video:videoCount===0?'A listing video is missing from the product gallery. A short demonstration can help shoppers understand how the product works before they buy.':null};
+ // A long title is a writing opportunity even when its Amazon category is
+ // unknown. Do not describe 75 characters as a universal policy limit.
  const eligible=input.marketplace==='US' && input.category==='non-media' && input.categoryVerified===true;
- const policy={titleLength:[...title].length,showTitleWarning:Boolean(title&&input.marketplace==='US'&&[...title].length>75),status:!title?'Not assessed':!eligible?'Category or marketplace requires review':[...title].length>75?'Review title length':'Within 75-character guideline',highlight:typeof input.itemHighlights!=='string'?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
+ const titleLength=[...title].length, showTitleWarning=Boolean(title&&input.marketplace==='US'&&titleLength>75);
+ const titleMessage=showTitleWarning?(eligible
+   ? `Your title has ${titleLength} characters. Review it against Amazon’s current title guidance for your category and keep the most useful product details easy to find.`
+   : `Your title has ${titleLength} characters. Consider shortening it so shoppers can understand the product at a glance. Check Amazon’s title requirements for your category before making changes.`):null;
+ const policy={titleLength,showTitleWarning,titleMessage,status:!title?'Not assessed':showTitleWarning?'Review title length':!eligible?'Category or marketplace requires review':'Within 75-character guideline',highlight:typeof input.itemHighlights!=='string'?'Item Highlights not assessed':input.itemHighlights.trim()?'Item Highlights supplied':'Item Highlights absent in supplied data'};
  const opportunities=items=>items.filter(x=>x.status==='Opportunity');
  const ranked=items=>opportunities(items).slice(0,3);
  const videoEvidence=videoCount===0?{text:'Amazon reports that product detail pages with a first shoppable video saw an average 24% increase in sales compared with pages without videos; outcomes vary.',url:'https://sell.amazon.com/blog/amazon-product-video'}:null;

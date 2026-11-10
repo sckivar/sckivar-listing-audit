@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {gemini,cloudflareBinding} from './analysis-providers.mjs';
+import {AI_ORDER,firstAvailable} from './fallback.mjs';
+import {hasCompletedAnalysis} from './report-compat.mjs';
+import {facts} from './test-distinct-facts.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const main={semantic:ids.map((id,i)=>i<9?{id,status:'evident',evidence:facts[i]}:{id,status:'not_applicable'}),questions:Array.from({length:10},(_,i)=>({question:`Specific product question ${i}?`,priority:'must',...(i<5?{status:i<2?'partial':'evident',evidence:facts[i],issue:`Clarify product detail number ${i} for buyers.`}:{status:'insufficient'})}))};
+const backup={semantic:ids.map((id,i)=>i<2?{id,status:'partial',evidence:facts[i],issue:`Explain product detail number ${i} for buyers.`}:{id,status:'insufficient'}),questions:Array.from({length:10},(_,i)=>({question:`Different product question ${i}?`,priority:'must',status:'insufficient'}))};
+const listing={title:'Test product',bullets:facts,textComplete:false};
+const fetcher=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(main)}]}}]});
+const result=await firstAvailable(AI_ORDER,{gemini:gemini('key',fetcher),cloudflare:cloudflareBinding({run:async()=>({response:JSON.stringify(backup)})})},listing,async()=>true,{hedgeMs:100});assert.equal(hasCompletedAnalysis(result.value),true,'a classified and scored empty section needs no invented gap');
+assert.equal(result.value.supplementalSuggestions,false);
+assert.equal(result.value.semantic.length,0);
+assert.equal(result.value.questions.length,2);
+assert.ok(result.value.score<=80);

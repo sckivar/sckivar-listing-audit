@@ -22,7 +22,7 @@ const store=new AuditStore(db), now=Date.UTC(2026,10,6), calls=[];
 const data=asin=>({asin,title:'Example product',bullets:['Useful details for shoppers about this product.']});
 const adapters={serpapi:async()=>{calls.push('serpapi');throw new Unavailable('HTTP_429')},brightdata:async({asin})=>{calls.push('brightdata');return data(asin)}};
 const caps={audit:10,serpapi:providerAllowance({SERPAPI_NATIVE_ALLOWANCE:'true'},'serpapi',0),brightdata:providerAllowance({BRIGHTDATA_NATIVE_ALLOWANCE:'true'},'brightdata',0)};
-const common={request:new Request('https://example.test'),store,adapters,caps,ipSecret:'x'.repeat(32),teamTest:true,now};
+const common={request:new Request('https://example.test'),store,adapters,caps,ipSecret:'x'.repeat(32),teamTest:true,enforceVisitorLimit:false,now};
 // Native quota does not replace the explicit user-directed shared testing cap.
 await assert.rejects(()=>retrieveListing({...common,asin:'B000000001',testSourceBudget:{key:'native-test',cap:1}}),Unavailable);
 assert.deepEqual(calls,['serpapi']);

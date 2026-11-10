@@ -12,7 +12,7 @@ const sql=new DatabaseSync(':memory:');sql.exec(await readFile(new URL('./schema
 const db={prepare(q){let args=[];return{bind(...v){args=v;return this},async first(){return sql.prepare(q).get(...args)??null},async run(){return sql.prepare(q).run(...args)},async all(){return {results:sql.prepare(q).all(...args)}}}}};
 const now=Date.now(),asin='B0TEST1234',email='person@example.com',secret='s'.repeat(40),token=await createLeadInvite(email,secret,now+60000);
 const coverage={semantic:{assessed:10,applicable:10,unknown:0},questions:{assessed:10,applicable:10,unknown:0},semanticDistinctExcerpts:10,questionDistinctExcerpts:10};
-const bad={score:80,textScore:100,sourceTextComplete:false,analysisRulesVersion:3,analysisRevision:8,scoreMethod:'preliminary-80-v1',scoreCoverage:coverage,semantic:[],questions:[]};
+const bad={score:80,textScore:100,sourceTextComplete:false,analysisRulesVersion:3,analysisRevision:6,scoreMethod:'preliminary-80-v1',scoreCoverage:coverage,semantic:[],questions:[]};
 assert.equal(hasCompletedAnalysis(bad),false,'previously cached empty perfect report is invalid');
 assert.equal(hasCompletedAnalysis({...bad,semantic:[{id:'test'}]}),false,'a perfect score needs proven complete source text');
 assert.equal(hasCompletedAnalysis({...bad,score:65,semantic:[{id:'test'}]}),false,'a scored report with an empty question section is invalid');
@@ -24,17 +24,14 @@ const full={semantic:ids.map((id,i)=>({id,status:'evident',evidence:facts[i]})),
 const qOnly=structuredClone(full);qOnly.questions[0]={...qOnly.questions[0],status:'partial',issue:'Explain how long this insulation keeps drinks warm.'};
 const sOnly=structuredClone(full);sOnly.semantic[0]={...sOnly.semantic[0],status:'partial',issue:'Explain how long this insulation keeps drinks warm.'};
 const model=output=>gemini('fake',async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]})}));
-for(const result of [await model(qOnly)(data),await model(sOnly)(data)]) assert.equal(result.score,null,'one empty section must make a partial result unscored');
+for(const result of [await model(qOnly)(data),await model(sOnly)(data)]) {assert.ok(Number.isInteger(result.score),'verified partial findings retain a score');assert.equal(hasCompletedAnalysis(result),true,'a fully classified empty section does not require invented findings');}
 let backupCalls=0;const fallback=await firstAvailable(AI_ORDER,{gemini:async()=>model(qOnly)(data),openrouter:async()=>{backupCalls++;return {score:67,semantic:[{id:'timing'}],questions:[{question:'How long?'}]}}},data,async()=>true);
 assert.equal(backupCalls,1);assert.equal(fallback.provider,'openrouter','incomplete primary triggers a valid backup');
 let calls=0;const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'1',AI:{run:async()=>{calls++;return {response:JSON.stringify(full)}}}};
-const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':token,'x-audit-report-version':'rules-v5'}});
+const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':token,'x-audit-report-version':'rules-v6'}});
 const response=await worker.fetch(request,env);assert.equal(response.status,503,'empty all-evident partial report fails closed');assert.equal(calls,1);
 const cached=await new AuditStore(db).cached(asin);assert.deepEqual(cached.analysis,bad,'failed refresh must not overwrite prior cache');
-assert.deepEqual(sql.prepare('SELECT provider FROM provider_usage').all().map(x=>x.provider),['ai_cloudflare'],'no listing search during saved-source refresh');
-console.log('Empty/perfect partial reports fail closed, preserve the source cache, and spend no listing-provider credits.');
-// Two validated assessments can contribute separate opportunities while the
-// numeric score remains attached to one complete, evidence-backed assessment.
-sOnly.semantic[0].issue='Explain how the bottle fits different uses for shoppers.';
+assert.equal(Array.from(sql.prepare('SELECT provider FROM provider_usage').all(),x=>x.provider).join(','),'ai_cloudflare','no listing search during saved-source refresh');
+console.log('Empty/perfect partial reports fail closed, preserve the source cache, and spend no listing-provider credits.');sOnly.semantic[0].issue='Explain how the bottle fits different uses for shoppers.';
 const combined=await firstAvailable(AI_ORDER,{gemini:async()=>model(qOnly)(data),cloudflare:async()=>model(sOnly)(data)},data,async()=>true,{hedgeMs:100});
-assert.equal(hasCompletedAnalysis(combined.value),true);assert.equal(combined.value.supplementalSuggestions,true);assert.ok(combined.value.semantic.length&&combined.value.questions.length);
+assert.equal(hasCompletedAnalysis(combined.value),true,'a sufficiently assessed empty section remains explicitly empty');assert.ok(combined.value.semantic.every(x=>combined.value.assessmentStatuses.semantic[x.id]!=='evident'),'findings cannot contradict the selected assessment');assert.equal(combined.value.supplementalSuggestions,false);

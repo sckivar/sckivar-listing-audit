@@ -29,3 +29,16 @@ database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
 # allow it to access the live providers while a branch is under review.
 [previews.vars]
 PREVIEW_DISABLED = "true"
+
+PREVIEW_SAVED_TEST = "true"
+ACCESS_ISSUER = "https://sckivar.cloudflareaccess.com"
+ACCESS_AUDIENCE = "6df971922cfecb1a6a5d3e0e845d58d846883ab365789e52a966364582cd2011"
+OPENAI_MONTHLY_CAP = "0"
+
+[previews.ai]
+binding = "AI"
+
+[[previews.d1_databases]]
+binding = "AUDIT_DB"
+database_name = "sckivar-listing-audit"
+database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
