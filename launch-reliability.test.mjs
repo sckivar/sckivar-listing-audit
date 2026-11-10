@@ -17,3 +17,10 @@ console.log('Fast verified report return, quota fallback, and stale false-gap re
 
 let freeCalls=[];const freeResult=await firstAvailable(AI_ORDER,{gemini:async()=>{freeCalls.push('gemini');throw new Unavailable('HTTP_429')},gemini_lite:async()=>{freeCalls.push('gemini_lite');return report},openrouter:async()=>{throw Error('unnecessary request')}},{},async()=>true,opts);assert.equal(freeResult.provider,'gemini_lite');assert.equal(freeCalls.join(','),'gemini,gemini_lite');
 const scheduleGap={...report,semantic:[{id:'timing',status:'partial',evidence:'Morning and night',issue:'Clarify how long the effects of the face cream last.'}]};assert.equal(hasCompletedAnalysis(scheduleGap),false);
+
+// A supported assessment is valid even when one section has no proven gap.
+const noSemanticGap={...report,semantic:[]};assert.equal(hasCompletedAnalysis(noSemanticGap),true);
+const allClear={...report,score:80,textScore:100,semantic:[],questions:[]};assert.equal(hasCompletedAnalysis(allClear),true);
+const sparse={...report,scoreCoverage:{...report.scoreCoverage,semantic:{assessed:2,applicable:11,unknown:9}}};assert.equal(hasCompletedAnalysis(sparse),false);
+const noGapFallback=await firstAvailable(AI_ORDER,{gemini:async()=>noSemanticGap},{},async()=>true,opts);assert.equal(noGapFallback.value.score,56);
+console.log('Supported scores survive zero displayed gaps; inadequate evidence still rejected.');
