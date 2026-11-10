@@ -2,7 +2,7 @@ import {Unavailable} from './fallback.mjs';
 import {scopedScore} from './scoped-score.mjs';
 import {ANALYSIS_REVISION} from './report-compat.mjs';
 import {samePackageWeightConcern} from './duplicated-weight-concern.mjs';
-import {unsupportedVariantAssertion} from './selected-variant-evidence.mjs';
+import {unsupportedVariantAssertion,answeredSelectedVariantQuestion} from './selected-variant-evidence.mjs';
 import {unsupportedCalorieQuestion} from './calorie-question-evidence.mjs';
 const relationships=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 // Net-contents evidence must be labeled; generic item or shipping weight is
@@ -116,7 +116,7 @@ const check=(out,content)=>{
  const excerpts=[content.title,...content.bullets,content.description].map(s=>s.replace(/\s+/g,' ').trim().toLowerCase());
  const counts=entries=>Object.fromEntries(['evident','partial','opportunity','not_applicable','insufficient'].map(status=>[status,entries.filter(entry=>entry.status===status).length])); const before={semantic:counts(out.semantic),questions:counts(out.questions)}; for(const entry of [...out.semantic,...out.questions]){
   if(!['opportunity','partial','evident','not_applicable','insufficient'].includes(entry?.status))throw new Unavailable();
-  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)||unsupportedIncludedHardware(entry,excerpts)||unsupportedMaintenance(entry)||unsupportedSpecificScenario(entry,excerpts)||unsupportedVariantAssertion(entry,content)||unsupportedCalorieQuestion(entry,excerpts)) {entry.status='insufficient'; continue;}
+  if(uninformativeEvidence(entry)||unsupportedCleaningAnswer(entry)||unsupportedDurationAnswer(entry)||invalidNetWeightEvidence(entry,excerpts)||unsupportedIncludedHardware(entry,excerpts)||unsupportedMaintenance(entry)||unsupportedSpecificScenario(entry,excerpts)||unsupportedVariantAssertion(entry,content)||answeredSelectedVariantQuestion(entry,content)||unsupportedCalorieQuestion(entry,excerpts)) {entry.status='insufficient'; continue;}
   if(['opportunity','partial'].includes(entry.status) && typeof entry.issue==='string') {
    const asserted=entry.issue.match(/^\s*(?:(?:the|a|an)\s+)?([a-z0-9][a-z0-9 -]{2,60}?)\s+(?:is|are)\s+(?:missing|absent|not\s+(?:included|provided|offered|available))\b/i);
    const subject=asserted?.[1]?.replace(/\s+/g,' ').trim().toLowerCase();

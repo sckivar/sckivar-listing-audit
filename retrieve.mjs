@@ -1,6 +1,7 @@
 import {firstAvailable, LISTING_ORDER, Pending, Unavailable, FailedSnapshot} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 import {hasCompletedAnalysis} from './report-compat.mjs';
+import {fillGallery} from './gallery-evidence.mjs';
 
 // A title by itself cannot support a personalized text assessment. Require at
 // least one substantive bullet or description from the same listing. This is
@@ -35,7 +36,7 @@ const supplementCreative = async (data, asin, adapters, reserveSource, now, need
     // Only explicitly mapped boolean source observations are used. A
     // contradiction is unknown, never silently declared present or missing.
     const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
-    return {...data,
+    return {...fillGallery(data,extra),
       aPlus:combine(data.aPlus,extra.aPlus),
       supplementText:typeof extra.supplementText==='string'?extra.supplementText:null,
       brandStory:combine(data.brandStory,extra.brandStory),
@@ -63,7 +64,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
     const merged=await store.mergeCreative(asin,data.listingCapturedAt,extra,now);
     if(!merged) return data;
     safeToRelease=true;
-    return {...data,aPlus:merged.aPlus,brandStory:merged.brandStory,supplementText:merged.supplementText,analysis:merged.analysis,creativeSupplement:merged.creativeSupplement};
+    return {...data,imageCount:merged.imageCount,imageCountComplete:merged.imageCountComplete,imageUrls:merged.imageUrls,aPlus:merged.aPlus,brandStory:merged.brandStory,supplementText:merged.supplementText,analysis:merged.analysis,creativeSupplement:merged.creativeSupplement};
   } catch { return data;
   } finally { if(safeToRelease) await store.finishJob(lock); }
 };
@@ -133,7 +134,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
       // Only retrieve an existing snapshot; this path never reserves or starts
       // another collection. Any error leaves the existing job in place.
       try {
-        const data = {...await adapters.brightdataResume({asin, snapshotId:job.snapshot_id}), listingCapturedAt:now};
+        const data = {...await adapters.brightdataResume({asin, snapshotId:job.snapshot_id}), listingCapturedAt:now, listingSource:'brightdata'};
         if (!hasAssessableText(data)) throw new FailedSnapshot('Snapshot returned insufficient listing text');
         await store.saveCache(asin, data, now + 24 * 60 * 60 * 1000);
         await store.finishJob(asin);
@@ -147,6 +148,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
           const result = await firstAvailable(['rainforest'], validatedAdapters, {asin}, async name => { const reserved = await reserveSource(name); attempted = reserved; return reserved; });
           recovered = true;
           result.value.listingCapturedAt = now;
+          result.value.listingSource = result.provider;
           await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
           await store.finishJob(asin);
           return {source:result.provider, data:result.value};

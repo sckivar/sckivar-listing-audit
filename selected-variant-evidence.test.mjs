@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gemini,openRouter,cloudflareBinding} from './analysis-providers.mjs';
-import {unsupportedVariantAssertion} from './selected-variant-evidence.mjs';
+import {unsupportedVariantAssertion,answeredSelectedVariantQuestion} from './selected-variant-evidence.mjs';
 const title='Gluten Free Partake Crunchy Chocolate Chip Cookies - Vegan - Free From the Top 9 Allergens Including Dairy, Wheat, Soy, Eggs, & Peanuts - Safe School & Office Snack (20 Packs, 0.67 oz)';
 const bullet='Whether cookies or graham crackers, soft-baked or crunchy, Partake’s variety is parent-approved.';
 const listing={title,bullets:['Every cookie and cracker is baked without the top 9 allergens.',bullet],textComplete:false};
@@ -17,6 +17,14 @@ raw=response();raw.semantic[10]={id:'differentiation',status:'partial',evidence:
 result=await run();assert.equal(result.semantic.length,0,'a general range statement cannot establish a mixed package');
 raw=response();raw.questions[0]={question:'Does the selected package include both soft-baked and crunchy varieties?',priority:'must',status:'partial',evidence:bullet,issue:'Clarify whether the package contains one variety or an assortment using verified product information.'};
 result=await run();assert.equal(result.questions.length,1,'a conditional question is not mistaken for an assortment claim');
+raw=response();raw.questions[0]={question:'What exact cookie varieties are included in this specific 20-pack box?',priority:'must',status:'partial',evidence:bullet,issue:'Clarify the varieties in this box so shoppers know what they are buying.'};
+result=await run();assert.equal(result.questions.length,0,'the selected chocolate chip variety is already named in the title');
+const directQuestion={status:'partial',question:'Which flavors are included in this box?'};
+assert.equal(answeredSelectedVariantQuestion(directQuestion,{title:'Vanilla Protein Bars, 12 Pack'}),true,'a different named product flavor is also recognized');
+assert.equal(answeredSelectedVariantQuestion(directQuestion,{title:'Assorted Vanilla Protein Bars, Variety Pack'}),false,'an assortment may still need its individual flavors clarified');
+assert.equal(answeredSelectedVariantQuestion(directQuestion,{title:'Vanilla Protein Bars, 12 Pack',bullets:['Each box includes assorted flavors.']}),false,'a separately stated assortment remains eligible for review');
+assert.equal(answeredSelectedVariantQuestion(directQuestion,{title:'Gluten Free Cookies, 12 Pack'}),false,'a title without a named flavor does not establish the selected variety');
+assert.equal(answeredSelectedVariantQuestion({status:'partial',question:'Which flavors are in each individual pack?'},{title:'Chocolate Chip Cookies, 20 Pack'}),false,'a question about contents of each pack is not discarded');
 assert.equal(unsupportedVariantAssertion({status:'partial',issue:'This package includes both soft-baked and crunchy cookies.'},{title:'Cookie assortment',bullets:['Each package includes both soft-baked and crunchy cookies.']}),false,'an explicit source can establish the assortment');
 assert.equal(unsupportedVariantAssertion({status:'partial',issue:'This package includes both soft-baked and crunchy cookies.'},{title,bullets:[bullet]}),true);
 raw=response();let routerPrompt,cloudflarePrompt;

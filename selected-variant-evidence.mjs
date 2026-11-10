@@ -31,3 +31,25 @@ export function unsupportedVariantAssertion(entry,content){
     /\b(?:soft[ -]baked|crunchy|crispy|chewy|graham\s+crackers?|cookies?|variet(?:y|ies)|flavou?rs?)\b/i.test(sentence)));
   return !supported;
 }
+
+// A broad brand-range bullet does not make the named flavor of the selected
+// item unclear. Only suppress a direct request to identify the product's
+// flavor/variety when the title itself names one. A real assortment or a
+// question about the mix inside an assortment must remain eligible.
+export function answeredSelectedVariantQuestion(entry,content){
+  if(!['partial','opportunity'].includes(entry?.status)||typeof entry.question!=='string')return false;
+  const title=String(content?.title||'');
+  const assortment=/\b(?:assort(?:ed|ment)|variety\s+pack|mixed\s+(?:flavou?rs?|variet(?:y|ies))|multipack\s+of\s+flavou?rs?)\b/i;
+  if(assortment.test(title))return false;
+  const fields=[...(content?.bullets||[]),content?.description].filter(x=>typeof x==='string');
+  if(fields.some(field=>field.split(/[.!?;]+/).some(sentence=>
+    /\b(?:box|package|pack|pouch)\b/i.test(sentence)&&
+    /\b(?:contains?|includes?|comes?\s+with)\b/i.test(sentence)&&
+    /\b(?:assort(?:ed|ment)|mixed|multiple|different|variet(?:y|ies)|flavou?rs?)\b/i.test(sentence))))return false;
+  const question=entry.question;
+  if(!/\b(?:what|which)\b/i.test(question)||! /\b(?:flavou?rs?|variet(?:y|ies))\b/i.test(question)||! /\b(?:includ(?:e|ed)|contain(?:s|ed)?|inside|comes?\s+(?:in|with)|(?:in|of)\s+(?:this|the|each)\s+(?:selected\s+)?(?:box|pack(?:age)?|item|product))\b/i.test(question))return false;
+  if(/\b(?:mix(?:ed|ture)?|assort(?:ed|ment)|each\s+(?:individual\s+)?(?:pack|bag|pouch)|how\s+many)\b/i.test(question))return false;
+  const namedFlavor=/\b(?:chocolate\s+chip|vanilla|strawberry|blueberry|raspberry|peanut\s+butter|salted\s+caramel|caramel|cinnamon|lemon|mint|coffee|mocha|banana|coconut|chocolate|apple|mango|watermelon|orange)\b/i;
+  const food=/\b(?:cookies?|biscuits?|crackers?|bars?|snacks?|protein|coffee|tea|drinks?|beverages?|powders?|shakes?)\b/i;
+  return namedFlavor.test(title)&&food.test(title);
+}
