@@ -42,3 +42,7 @@ binding = "AI"
 binding = "AUDIT_DB"
 database_name = "sckivar-listing-audit"
 database_id = "6596bc1c-b0c6-4ef3-8424-23be726d4bfb"
+
+[observability.logs]
+enabled = true
+invocation_logs = false

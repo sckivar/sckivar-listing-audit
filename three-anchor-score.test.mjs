@@ -13,12 +13,12 @@ assert.ok(Number.isInteger(result.score),'rich source evidence should yield a sc
 assert.equal(validCoverage(result.basis),true,'report validator and scorer agree');
 for(const bad of [
  {...result.basis,questionDistinctExcerpts:2},
- {...result.basis,semantic:{assessed:5,applicable:11,unknown:6}},
- {...result.basis,semantic:{assessed:6,applicable:11,unknown:5}},
+ {...result.basis,semantic:{assessed:4,applicable:11,unknown:7}},
  {...result.basis,questions:{assessed:4,applicable:10,unknown:6}},
  {...result.basis,semanticDistinctExcerpts:2}
 ]) assert.equal(validCoverage(bad),false,'coverage needs a majority of applicable checks and independent anchors');
 assert.equal(validCoverage({semantic:{assessed:7,applicable:11,unknown:4},questions:{assessed:7,applicable:10,unknown:3},semanticDistinctExcerpts:4,questionDistinctExcerpts:7}),true,'seed-listing coverage is sufficient without product-specific exceptions');
+assert.equal(validCoverage({semantic:{assessed:5,applicable:11,unknown:6},questions:{assessed:5,applicable:10,unknown:5},semanticDistinctExcerpts:3,questionDistinctExcerpts:4}),true,'shorter listings can score their supported checks without treating unknowns as defects');
 const duplicate=questions.map(q=>({...q,evidence:facts[2]}));
 assert.equal(scopedScore({semantic,questions:duplicate,sourceFields:facts}).score,null,'one repeated excerpt cannot create coverage');
 const analysis={semantic:[{id:'timing',status:'partial',evidence:facts[2],issue:'Clarify the duration of wear supported by product testing.'}],questions:[{...questions[0],issue:'Clarify the intended application area in product instructions.'}],assessmentStatuses:{semantic:Object.fromEntries(semantic.map(x=>[x.id,x.status])),questions:questions.map(({question,status})=>({question,status}))},analysisRulesVersion:3,analysisRevision:ANALYSIS_REVISION,textScore:result.score,score:Math.round(result.score*.8),scoreCoverage:result.basis,scoreMethod:'preliminary-80-v1',sourceTextComplete:false};
@@ -27,5 +27,5 @@ assert.equal(hasUsableReport(data),true,'existing valid numeric scores need no r
 assert.ok(analysis.score<=80);
 const provisional={...data,analysis:{...analysis,score:null}};
 assert.equal(hasUsableReport(provisional),false,'old unscored cache must be reanalysed');
-assert.equal(hasUsableReport({...provisional,analysis:{...provisional.analysis,scorePolicyRevision:1}}),true,'a fresh limited assessment is cached rather than retried indefinitely');
+assert.equal(hasUsableReport({...provisional,analysis:{...provisional.analysis,scorePolicyRevision:2}}),true,'a fresh limited assessment is cached rather than retried indefinitely');
 console.log('Strong three-anchor evidence scores; sparse/repeated evidence rejected; old score cache preserved.');

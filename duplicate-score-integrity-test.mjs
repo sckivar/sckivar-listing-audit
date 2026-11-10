@@ -30,5 +30,7 @@ assert.equal(repeated.questionsTotal,1);
 assert.ok(Number.isInteger(distinct.score) && distinct.score<baseline.score,'A distinct supported opportunity can affect the score');
 assert.equal(distinct.semanticTotal,1,'A separate semantic finding can be retained');
 assert.equal(distinct.questionsTotal,1,'The duplicate question is not repeated');
-assert.equal(insufficient.score,null,'Do not award coverage or publish a score when duplicates leave too few independent checks');
+assert.equal(insufficient.score,77,'the six independently supported checks remain scoreable; duplicated issues do not earn coverage');
+assert.equal(insufficient.diagnostics.scoreEvidence.semanticAssessed,6);
+assert.equal(insufficient.diagnostics.scoreEvidence.questionsAssessed,6);
 console.log('Duplicate issues are excluded from scoring, not converted to positive evidence.');

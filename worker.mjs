@@ -32,7 +32,7 @@ async function analyzeListing(env, store, data) {
     improvementMs:8000,
     isUsable:analysis=>hasUsableReport({...data,analysis:{...analysis,version:3}})
   });
-  return {...result.value,version:3};
+  return {...result.value,analysisProvider:result.provider,version:3};
 }
 
 export default {
@@ -178,7 +178,9 @@ export default {
           return compatibleResponse(data,request.headers.get('x-audit-report-version'),headers);
         } catch(error) {
           if(error instanceof Pending)return Response.json({error:'Your listing is still being prepared.'},{status:202,headers});
-          return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
+          const diagnostic=/^(HTTP_[0-9]{3}|TIMEOUT|NETWORK_OR_RESPONSE|BAD_JSON|INVALID_ANALYSIS)$/.test(error?.message||'')?error.message:error?.message==='Analysis could not be scored'?'INSUFFICIENT_EVIDENCE':'UNAVAILABLE';
+      console.warn('audit-request-failed',diagnostic);
+      return Response.json({error:'The listing report is temporarily unavailable.'},{status:503,headers});
         }
       }
       return Response.json({source:'saved_snapshot',source_postal_code:null,data:{asin,title:saved.title,bullets:saved.bullets,imageCount:saved.image_count ?? null,aPlus:saved.a_plus_present ?? null,brandStory:saved.brand_story_present ?? null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,partialSample:true,provenance:{source:saved.source,capturedOn:saved.captured_on,sourcePostalCode:null}}}, {headers});

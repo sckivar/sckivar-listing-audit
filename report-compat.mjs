@@ -15,7 +15,7 @@ export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
   const group=(x,max,min)=>x&&Number.isInteger(x.assessed)&&Number.isInteger(x.applicable)&&Number.isInteger(x.unknown)&&x.assessed>=min&&x.assessed<=x.applicable&&x.applicable<=max&&x.unknown===x.applicable-x.assessed;
   const anchors=(n,assessed)=>Number.isInteger(n)&&n>=3&&n<=assessed;
-  return Boolean(group(coverage.semantic,11,7)&&group(coverage.questions,10,4)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(sufficientScoreCoverage(coverage)||(coverage.questions.assessed===4&&coverage.semantic.assessed>=9&&coverage.semanticDistinctExcerpts>=6&&coverage.questionDistinctExcerpts>=4)));
+  return Boolean(group(coverage.semantic,11,5)&&group(coverage.questions,10,4)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(sufficientScoreCoverage(coverage)||(coverage.questions.assessed===4&&coverage.semantic.assessed>=9&&coverage.semanticDistinctExcerpts>=6&&coverage.questionDistinctExcerpts>=4)));
 };
 export function hasCompletedAnalysis(analysis) {
   const textScore=analysis?.textScore;
@@ -52,7 +52,7 @@ export function hasProvisionalReport(data) {
 export const hasUsableReport = data => {
   // Reassess old unscored results once using the updated coverage policy.
   // Keep their source snapshot; successful existing scores remain reusable.
-  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===1;
+  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===2;
   if (!hasCompletedAnalysis(data?.analysis)) return false;
   // Recompute from the source-validated observation instead of trusting a
   // cached or model-provided deduction. Unknown or unverified facts never
