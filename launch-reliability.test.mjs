@@ -14,3 +14,6 @@ calls=[];const backup=await firstAvailable(AI_ORDER,{gemini:async()=>{calls.push
 assert.equal(backup.provider,'cloudflare');assert.equal(calls.join(','),'gemini,openrouter,cloudflare');
 const invalid=await firstAvailable(AI_ORDER,{gemini:async()=>stale,cloudflare:async()=>report},{},async()=>true,opts);assert.equal(invalid.provider,'cloudflare');
 console.log('Fast verified report return, quota fallback, and stale false-gap rejection passed.');
+
+let freeCalls=[];const freeResult=await firstAvailable(AI_ORDER,{gemini:async()=>{freeCalls.push('gemini');throw new Unavailable('HTTP_429')},gemini_lite:async()=>{freeCalls.push('gemini_lite');return report},openrouter:async()=>{throw Error('unnecessary request')}},{},async()=>true,opts);assert.equal(freeResult.provider,'gemini_lite');assert.equal(freeCalls.join(','),'gemini,gemini_lite');
+const scheduleGap={...report,semantic:[{id:'timing',status:'partial',evidence:'Morning and night',issue:'Clarify how long the effects of the face cream last.'}]};assert.equal(hasCompletedAnalysis(scheduleGap),false);

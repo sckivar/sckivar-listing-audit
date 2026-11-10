@@ -25,9 +25,9 @@ import {analyzeFixture} from './fixture-report.mjs';
 import {analyzeCachedPreview} from './cached-preview.mjs';
 
 async function analyzeListing(env, store, data) {
-  const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+  const ai={}; if(env.GEMINI_KEY){ai.gemini=gemini(env.GEMINI_KEY);ai.gemini_lite=gemini(env.GEMINI_KEY,fetch,45000,'gemini-3.5-flash-lite');} if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
   const period=new Date().toISOString().slice(0,7);
-  const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
+  const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),gemini_lite:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
   const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]),{
     // One verified finding per section meets the accepted minimum.
     // Return that report immediately rather than spending on more AI calls.
