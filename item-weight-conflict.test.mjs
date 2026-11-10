@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {itemWeightConflict} from './item-weight-conflict.mjs';
+import {gemini} from './analysis-providers.mjs';
+import {facts} from './test-distinct-facts.mjs';
+
+const listing={title:'Portable folding chair',bullets:[...facts,'Weighs only 11.7 oz and supports up to 500 pounds.'],description:'item weight: 11.7 pounds',textComplete:false};
+let conflict=itemWeightConflict(listing);
+assert.ok(conflict,'different labeled item and product weights produce a finding');
+assert.match(conflict.issue,/11\.7 oz/);assert.match(conflict.issue,/11\.7 pounds/);
+assert.equal(itemWeightConflict({description:'item weight: 1 pound',bullets:['Weighs only 16 ounces.']}),null,'equivalent units are not contradictory');
+assert.equal(itemWeightConflict({description:'item weight: 1 pound',bullets:['Weighs approximately 0.45 kg.']}),null,'rounding differences are tolerated');
+assert.equal(itemWeightConflict({description:'item weight: 11.7 pounds',bullets:['Supports up to 500 pounds.']}),null,'capacity is not item weight');
+assert.equal(itemWeightConflict({description:'item weight: 11.7 pounds',bullets:['The shipping box weighs 14 pounds.']}),null,'shipping box weight is not item weight');
+assert.equal(itemWeightConflict({description:'item weight: 11.7 pounds',bullets:['Shipping weight: weighs only 14 pounds.']}),null,'shipping weight phrased as weighs is excluded');
+assert.equal(itemWeightConflict({description:'item weight: 11.7 pounds',bullets:['The battery weighs only 8 ounces.']}),null,'a component weight is not item weight');
+assert.equal(itemWeightConflict({description:'item weight: 11.7 pounds',bullets:['Different models weigh 8 pounds and 10 pounds.']}),null,'different variants are not treated as a contradiction');
+assert.equal(itemWeightConflict({bullets:['Weighs only 11.7 oz','Weighs 11.7 pounds']}),null,'a labeled item or product weight is required');
+
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const response={semantic:ids.map((id,i)=>({id,status:'evident',evidence:facts[i]})),questions:Array.from({length:10},(_,i)=>({question:`Specific buyer question ${i}?`,priority:'must',status:'evident',evidence:facts[i]}))};
+response.questions[0]={question:'How much does the product weigh?',priority:'must',status:'evident',evidence:'item weight: 11.7 pounds'};
+const analyze=input=>gemini('unused',async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(structuredClone(response))}]}}]}))(input);
+const report=await analyze(listing);
+assert.equal(report.semantic[0].id,'specification');
+assert.match(report.semantic[0].issue,/11\.7 oz/);assert.match(report.semantic[0].issue,/11\.7 pounds/);
+assert.equal(report.assessmentStatuses.semantic.specification,'partial','the contradiction affects assessment instead of being marked fully evident');
+assert.equal(report.assessmentStatuses.questions[0].status,'insufficient','the contradictory weight is not also treated as fully answered');
+assert.ok(!report.questions.some(q=>/product weigh/i.test(q.question)),'the same conflict does not appear twice');
+const consistent=await analyze({...listing,bullets:[...facts,'Weighs only 11.7 pounds and supports up to 500 pounds.'],textComplete:true});
+assert.ok(Number.isInteger(report.score)&&Number.isInteger(consistent.score)&&report.score<consistent.score,'a verified item weight conflict affects an eligible score');
+console.log('Item-weight conflicts are converted, scoped to the selected product, and included once in the real assessment.');
