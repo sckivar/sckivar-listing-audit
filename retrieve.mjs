@@ -39,7 +39,7 @@ const supplementCreative = async (data, asin, adapters, reserveSource, now, need
       aPlus:combine(data.aPlus,extra.aPlus),
       supplementText:typeof extra.supplementText==='string'?extra.supplementText:null,
       brandStory:combine(data.brandStory,extra.brandStory),
-      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,aPlus:extra.aPlus,brandStory:extra.brandStory}};
+      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,asinVerified:asin,aPlus:extra.aPlus,brandStory:extra.brandStory}};
   } catch {
     return {...data,creativeSupplement:reserved?{provider:'rainforest',status:'unavailable'}:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
   }

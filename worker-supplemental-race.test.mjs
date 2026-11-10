@@ -24,7 +24,7 @@ try{
  assert.equal(second.status,202,'second request sees analysis already in progress');assert.equal(calls,0,'normal requests do not fetch creative supplements');
  // An explicit internal supplement can still race an ongoing analysis.
  await retrieveListing({request:req(),asin,store,adapters:{rainforest:async()=>{calls++;return {asin,aPlus:true,supplementText:'How to apply: Apply before heading outdoors.'}}},caps:{audit:1,rainforest:1},teamTest:true,enforceVisitorLimit:false,allowCreativeSupplement:true,now});assert.equal(calls,1);
- const enriched=await store.cached(asin,now);assert.match(enriched.supplementText,/How to apply/);assert.equal(enriched.analysis,undefined);assert.equal(sql.prepare('select expires_at from listing_cache').get().expires_at,expiry);
+ const enriched=await store.cached(asin,now);assert.match(enriched.supplementText,/How to apply/);assert.equal(enriched.creativeSupplement.asinVerified,asin,'matched supplement retains ASIN provenance');assert.equal(enriched.analysis,undefined);assert.equal(sql.prepare('select expires_at from listing_cache').get().expires_at,expiry);
  releaseAi();const stale=await first;assert.equal(stale.status,202,'stale AI result is never returned or stored');
  const clean=await worker.fetch(req(),{...env,RAINFOREST_KEY:'fake-key',RAINFOREST_LIFETIME_CAP:'1'});assert.equal(clean.status,200);const data=(await clean.json()).data;assert.equal(data.analysis.analysisRevision,ANALYSIS_REVISION);assert.match(inputs[1].description,/How to apply/);assert.equal(calls,1,'cached supplement prevents repeat lookup');
  assert.equal(inputs[0].description.includes('How to apply'),false);assert.equal(aiCalls,2);

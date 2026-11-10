@@ -150,6 +150,12 @@ const check=(out,content)=>{
   if(['opportunity','partial','evident'].includes(entry.status)&&conditions.some(pattern=>pattern.test(healthWording)&&(!pattern.test(contextText)||!pattern.test(String(entry.evidence||''))))) {entry.status='insufficient';continue;}
   if(!['opportunity','partial'].includes(entry.status)||typeof entry.issue!=='string') continue;
   const wording=[entry.issue,entry.question||''].join(' ');
+  // A cosmetic or friction cream is not necessarily a drug. Do not ask for
+  // "active" or "medicinal" ingredients on the strength of a generic cream
+  // claim: that presumes a product category the supplied evidence may not
+  // establish. A finding about such ingredients must quote a related claim.
+  const activeIngredient=/\b(?:active|medicinal)\s+ingredients?\b/i;
+  if(activeIngredient.test(wording)&&!activeIngredient.test(String(entry.evidence||''))) {entry.status='insufficient';continue;}
   // Specific sport or environment suggestions need a related signal in the
   // captured listing. A generic quotation alone does not establish relevance.
   const useContexts=[
