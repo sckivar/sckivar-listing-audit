@@ -17,7 +17,7 @@ test('opt-in is mandatory and incurs no network or usage reservation when absent
 test('one bounded Gemini request uses actual images, reserves allowance, and excludes lead information',async()=>{
   let reservations=0, aiCalls=0; const fetched=[]; let body;
   const result=await inspectGeminiGallery({enabled:true,listing,key:'private-key',
-    imageFetch:async(url,options)=>{fetched.push(url);assert.equal(options.redirect,'error');return picture()},
+    imageFetch:async(url,options)=>{fetched.push(url);assert.equal(options.redirect,'manual');return picture()},
     reserve:async(name)=>{assert.equal(name,'gemini');reservations++;return true},
     aiFetch:async(url,options)=>{aiCalls++;assert.match(url,/generativelanguage\.googleapis\.com/);assert.equal(options.headers['x-goog-api-key'],'private-key');body=JSON.parse(options.body);return reply([finding])}
   });

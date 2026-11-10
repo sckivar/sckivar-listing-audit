@@ -18,11 +18,11 @@ const unsigned=b({alg:'RS256',kid:'test'})+'.'+b({iss:issuer,aud:[audience],exp:
 const token=unsigned+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(unsigned))).toString('base64url');
 const env={PREVIEW_DISABLED:'true',PREVIEW_GALLERY_TEST:'true',ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:audience,AUDIT_DB:db,GEMINI_KEY:'secret',GEMINI_MONTHLY_CAP:'2'};
 const req=(host=SAVED_GALLERY_HOST,auth=true,path=`/team/test-saved-gallery?asin=${asin}`)=>new Request(`https://${host}${path}`,{headers:auth?{'Cf-Access-Jwt-Assertion':token}:{}});
-let images=0, ai=0;const oldFetch=globalThis.fetch;
+let images=0, ai=0, blocked=false;const oldFetch=globalThis.fetch;
 globalThis.fetch=async (url,options={})=>{
   url=String(url);
   if(url===issuer+'/cdn-cgi/access/certs')return Response.json({keys:[publicKey]});
-  if(url.startsWith('https://m.media-amazon.com/images/I/')){images++;assert.equal(options.redirect,'error');return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg'}})}
+  if(url.startsWith('https://m.media-amazon.com/images/I/')){images++;assert.equal(options.redirect,'manual');if(blocked)return new Response('denied',{status:403,headers:{'content-type':'text/html'}});return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg'}})}
   if(url==='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'){
     ai++;assert.doesNotMatch(options.body,/private@example\.com|Public title|secret/);
     const output={findings:[{imageIndexes:[1],observation:'The image shows a product on a plain background.',suggestion:'Consider an additional close-up of the visible material.'}]};
@@ -39,8 +39,13 @@ try {
   assert.equal((await worker.fetch(req(SAVED_GALLERY_HOST,true,'/team/test-saved-gallery?asin=BAD'),env)).status,400);
   assert.equal((await worker.fetch(req(SAVED_GALLERY_HOST,true,'/team/test-saved-gallery?asin=B000000001'),env)).status,503,'unknown listing never triggers lookup');
   assert.equal(ai,0);assert.equal(images,0);
+  blocked=true;
+  const denied=await (await worker.fetch(req(),env)).json();
+  assert.equal(denied.status,'unavailable');assert.equal(denied.imageDiagnostics.length,2);assert.equal(denied.imageDiagnostics[0].outcome,'http_error');assert.equal(denied.imageDiagnostics[0].httpStatus,403);
+  assert.equal(ai,0);assert.equal(sql.prepare("SELECT count(*) AS n FROM provider_usage WHERE provider='ai_gemini'").get().n,0,'unavailable images do not reserve Gemini');
+  blocked=false;images=0;
   const first=await worker.fetch(req(),env); assert.equal(first.status,200);
-  const result=await first.json();assert.equal(result.status,'completed');assert.equal(result.asin,asin);assert.equal(result.images.length,2);assert.equal(result.findings.length,1);
+  const result=await first.json();assert.equal(result.status,'completed');assert.equal(result.asin,asin);assert.equal(result.images.length,2);assert.equal(result.findings.length,1);assert.equal(result.imageDiagnostics.length,2);assert.equal(result.imageDiagnostics[0].outcome,'loaded');
   assert.equal(ai,1);assert.equal(images,2);
   const again=await (await worker.fetch(req(),env)).json();assert.deepEqual(again,result);assert.equal(ai,1);assert.equal(images,2,'reload reuses cached analysis');
   const secondAsin='B000000002';

@@ -3,6 +3,7 @@
 // Individual gallery images cannot establish what is absent from the page.
 const IMAGE_HOSTS = new Set(['m.media-amazon.com', 'images-na.ssl-images-amazon.com']);
 const MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const DIAGNOSTIC_MIME_TYPES = new Set([...MIME_TYPES,'image/avif','image/gif','text/html','application/json','application/octet-stream']);
 const MAX_IMAGES = 3;
 const MAX_BYTES_PER_IMAGE = 700_000;
 const MAX_BODY_BYTES = 2_100_000;
@@ -19,22 +20,27 @@ export function approvedImageUrl(raw) {
   } catch { return null; }
 }
 
-async function readBounded(response, maximum) {
+async function readBounded(response, maximum, diagnostic = null) {
   const length = response.headers.get('content-length');
-  if (length && (!/^\d+$/.test(length) || Number(length) > maximum)) return null;
+  if (length) {
+    if (!/^\d+$/.test(length) || !Number.isSafeInteger(Number(length))) { if(diagnostic)diagnostic.outcome='invalid_length'; return null; }
+    if(diagnostic)diagnostic.declaredBytes=Number(length);
+    if (Number(length) > maximum) { if(diagnostic)diagnostic.outcome='declared_too_large'; return null; }
+  }
   const reader = response.body?.getReader();
-  if (!reader) return null;
+  if (!reader) { if(diagnostic)diagnostic.outcome='missing_body'; return null; }
   const chunks = []; let total = 0;
   try {
     for (;;) {
       const {done, value} = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > maximum) { await reader.cancel(); return null; }
+      if (total > maximum) { if(diagnostic){diagnostic.outcome='stream_too_large';diagnostic.bytesRead=Math.min(total,maximum+1)} await reader.cancel(); return null; }
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
-  if (!total) return null;
+  if(diagnostic)diagnostic.bytesRead=total;
+  if (!total) { if(diagnostic)diagnostic.outcome='empty_body'; return null; }
   const bytes = new Uint8Array(total); let position = 0;
   for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.length; }
   return bytes;
@@ -75,7 +81,7 @@ export function validateGalleryFindings(raw, imageIndexes) {
  * allowance. No source-provider request, retry, or paid-model fallback occurs.
  * No lead name, address, email, or other customer fields are sent to Google.
  */
-export async function inspectGeminiGallery({enabled = false, listing, key, reserve, imageFetch = fetch, aiFetch = fetch} = {}) {
+export async function inspectGeminiGallery({enabled = false, listing, key, reserve, imageFetch = fetch, aiFetch = fetch, onImageDiagnostic} = {}) {
   if (enabled !== true) return {status:'disabled', findings:[]};
   if (typeof key !== 'string' || !key || typeof reserve !== 'function' || !Array.isArray(listing?.imageUrls)) return {status:'unavailable', findings:[]};
   const seen = new Set(), candidates = [];
@@ -86,14 +92,22 @@ export async function inspectGeminiGallery({enabled = false, listing, key, reser
     if (candidates.length === MAX_IMAGES) break;
   }
   const loaded = await Promise.all(candidates.map(async ({url, index}) => {
+    const diagnostic={index,outcome:'fetch_failed'};
     try {
-      const response = await imageFetch(url, {redirect:'error', signal:AbortSignal.timeout(6000)});
+      // Manual means redirects are observed, never followed to another host.
+      const response = await imageFetch(url, {redirect:'manual', signal:AbortSignal.timeout(6000)});
       const mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase().trim();
-      if (!response.ok || !MIME_TYPES.has(mime)) return null;
-      const bytes = await readBounded(response, MAX_BYTES_PER_IMAGE);
+      if(Number.isInteger(response.status)&&response.status>=0&&response.status<=599)diagnostic.httpStatus=response.status;
+      if(mime)diagnostic.contentType=DIAGNOSTIC_MIME_TYPES.has(mime)?mime:'other';
+      if(response.redirected || (response.status>=300&&response.status<400) || response.type==='opaqueredirect'){diagnostic.outcome='redirect';return null;}
+      if (!response.ok){diagnostic.outcome='http_error';return null;}
+      if (!MIME_TYPES.has(mime)){diagnostic.outcome='unsupported_content_type';return null;}
+      const bytes = await readBounded(response, MAX_BYTES_PER_IMAGE,diagnostic);
       if (!bytes) return null;
+      diagnostic.outcome='loaded';
       return {index,mime,bytes};
-    } catch { return null; /* An inaccessible image is unknown, not a missing image. */ }
+    } catch (error) { if(error?.name==='TimeoutError'||error?.name==='AbortError')diagnostic.outcome='timeout'; return null; }
+    finally { if(typeof onImageDiagnostic==='function')try{onImageDiagnostic(diagnostic)}catch{} }
   }));
   const selected = []; let total = 0;
   for (const image of loaded) {

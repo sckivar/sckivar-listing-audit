@@ -7,6 +7,18 @@ import {Pending} from './fallback.mjs';
 export const SAVED_GALLERY_HOST = 'codex-audit-cached-review-sckivar-listing-audit.sckivar.workers.dev';
 const revision = 1;
 const periodFor = now => new Date(now).toISOString().slice(0,7);
+const outcomes=new Set(['loaded','fetch_failed','timeout','redirect','http_error','unsupported_content_type','invalid_length','declared_too_large','missing_body','stream_too_large','empty_body']);
+const types=new Set(['image/jpeg','image/png','image/webp','image/avif','image/gif','text/html','application/json','application/octet-stream','other']);
+function safeDiagnostics(value) {
+  if(!Array.isArray(value))return [];
+  return value.slice(0,3).filter(x=>Number.isInteger(x?.index)&&x.index>=1&&x.index<=7&&outcomes.has(x.outcome)).map(x=>({
+    index:x.index,outcome:x.outcome,
+    ...(Number.isInteger(x.httpStatus)&&x.httpStatus>=0&&x.httpStatus<=599?{httpStatus:x.httpStatus}:{}),
+    ...(types.has(x.contentType)?{contentType:x.contentType}:{}),
+    ...(Number.isSafeInteger(x.declaredBytes)&&x.declaredBytes>=0?{declaredBytes:x.declaredBytes}:{}),
+    ...(Number.isSafeInteger(x.bytesRead)&&x.bytesRead>=0&&x.bytesRead<=700001?{bytesRead:x.bytesRead}:{})
+  })).sort((a,b)=>a.index-b.index);
+}
 
 async function reservePreviewGemini(db, period, cap) {
   if (!Number.isSafeInteger(cap) || cap <= 0) return false;
@@ -51,7 +63,7 @@ export async function previewSavedGallery({asin,db,store,key,geminiCap,now=Date.
     try {
       const value=JSON.parse(row?.payload||'null');
       if (!value || !['completed','unavailable'].includes(value.status)) return null;
-      return {source:'saved_gallery',asin,images,status:value.status,findings:validateGalleryFindings(value,images.map(x=>x.index))};
+      return {source:'saved_gallery',asin,images,status:value.status,findings:validateGalleryFindings(value,images.map(x=>x.index)),imageDiagnostics:safeDiagnostics(value.imageDiagnostics)};
     } catch { return null; }
   };
   let cached=await read(); if(cached)return cached;
@@ -66,8 +78,9 @@ export async function previewSavedGallery({asin,db,store,key,geminiCap,now=Date.
   if(lease?.snapshot_id!==token)throw new Pending('Gallery inspection is in progress');
   try {
     cached=await read();if(cached)return cached;
-    let reserved=false;
+    let reserved=false;const imageDiagnostics=[];
     const result=await inspectGeminiGallery({enabled:true,listing:{imageUrls},key,
+      onImageDiagnostic:diagnostic=>imageDiagnostics.push(diagnostic),
       reserve:async name=>{
         if(name!=='gemini')return false;
         reserved=await reservePreviewGemini(db,periodFor(now),Number(geminiCap));
@@ -78,9 +91,9 @@ export async function previewSavedGallery({asin,db,store,key,geminiCap,now=Date.
     // fetch failure costs no AI call and is not cached.
     if(result.status==='completed'||(reserved&&result.status==='unavailable')) {
       await db.prepare('INSERT INTO fixture_reports (asin,source_hash,analysis_revision,payload,created_at) VALUES (?,?,?,?,?) ON CONFLICT(asin,source_hash,analysis_revision) DO NOTHING')
-        .bind(cacheKey,hash,revision,JSON.stringify(result),now).run();
+        .bind(cacheKey,hash,revision,JSON.stringify({...result,imageDiagnostics:safeDiagnostics(imageDiagnostics)}),now).run();
     }
-    return {source:'saved_gallery',asin,images,...result};
+    return {source:'saved_gallery',asin,images,...result,imageDiagnostics:safeDiagnostics(imageDiagnostics)};
   } finally {
     await db.prepare("DELETE FROM listing_jobs WHERE asin=? AND state='dispatching' AND snapshot_id=?").bind(jobKey,token).run();
   }
