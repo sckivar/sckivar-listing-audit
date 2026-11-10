@@ -37,12 +37,14 @@ const supplementCreative = async (data, asin, adapters, reserveSource, now, need
     // contradiction is unknown, never silently declared present or missing.
     const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
     const aPlus=combine(data.aPlus,extra.aPlus);
-    const aPlusType=aPlus===true&&extra.aPlus===true&&extra.aPlusType==='premium'&&data.aPlusType!=='basic'?'premium':'unknown';
+    const extraType=['basic','premium'].includes(extra.aPlusType)?extra.aPlusType:'unknown';
+    const primaryType=['basic','premium'].includes(data.aPlusType)?data.aPlusType:'unknown';
+    const aPlusType=aPlus===true&&extra.aPlus===true&&extraType!=='unknown'&&(primaryType==='unknown'||primaryType===extraType)?extraType:'unknown';
     return {...fillGallery(data,extra),
       aPlus,aPlusType,
       supplementText:typeof extra.supplementText==='string'?extra.supplementText:null,
       brandStory:combine(data.brandStory,extra.brandStory),
-      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,asinVerified:asin,aPlus:extra.aPlus,aPlusType:extra.aPlusType==='premium'?'premium':'unknown',brandStory:extra.brandStory}};
+      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,asinVerified:asin,aPlus:extra.aPlus,aPlusType:extraType,brandStory:extra.brandStory}};
   } catch {
     return {...data,creativeSupplement:reserved?{provider:'rainforest',status:'unavailable'}:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
   }

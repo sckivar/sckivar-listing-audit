@@ -1,6 +1,6 @@
 import {Unavailable, Pending, FailedSnapshot} from './fallback.mjs';
 import {extractAplusText} from './aplus-text.mjs';
-import {hasPremiumAplus} from './premium-aplus-evidence.mjs';
+import {aplusTier} from './premium-aplus-evidence.mjs';
 
 // These adapters are not wired to public traffic. Callers must reserve a
 // provider credit atomically and enforce the monthly limit before each call.
@@ -118,7 +118,7 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
     });
     const extraParts=[safeLine(item.description),...(Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)):[]),aPlusText].filter(Boolean);
     const supplementText=[...new Set(extraParts)].join('\n').slice(0,10000)||null;
-    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,aPlusType:hasPremiumAplus(plus)?'premium':'unknown',brandStory:rainforestBrandStory(plus),videoCount:null});
+    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,aPlusType:aplusTier(plus),brandStory:rainforestBrandStory(plus),videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly
