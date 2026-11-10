@@ -106,7 +106,7 @@ export class AuditStore {
         if(old.listingCapturedAt===payload.listingCapturedAt && old.supplementText && old.supplementText!==payload.supplementText && payload.analysis) throw new Error('Source changed during analysis');
         const newerCooldown=before?.status==='not_reserved'&&incoming?.status==='not_reserved'&&Number(before.retryAfter)>Number(incoming.retryAfter);
         const terminalBeatsCooldown=before&&before.status!=='not_reserved'&&incoming?.status==='not_reserved';
-        if(before&&old.listingCapturedAt===payload.listingCapturedAt&&(!incoming||terminalBeatsCooldown||newerCooldown)) value={...fillGallery(payload,old),aPlus:old.aPlus,brandStory:old.brandStory,supplementText:old.supplementText,creativeSupplement:before};
+        if(before&&old.listingCapturedAt===payload.listingCapturedAt&&(!incoming||terminalBeatsCooldown||newerCooldown)) value={...fillGallery(payload,old),aPlus:old.aPlus,aPlusType:old.aPlusType,brandStory:old.brandStory,supplementText:old.supplementText,creativeSupplement:before};
       }}
       if(row){const result=await this.db.prepare(`UPDATE listing_cache SET payload=?,expires_at=? WHERE asin=? AND marketplace='US' AND postal_code='10001' AND payload=? RETURNING asin`).bind(JSON.stringify(value),expiresAt,asin,row.payload).first();if(result)return;}
       else {const result=await this.db.prepare(`INSERT INTO listing_cache (asin,marketplace,postal_code,payload,expires_at) VALUES (?,'US','10001',?,?) ON CONFLICT(asin,marketplace,postal_code) DO NOTHING RETURNING asin`).bind(asin,JSON.stringify(value),expiresAt).first();if(result)return;}
@@ -126,7 +126,9 @@ export class AuditStore {
       if(current.creativeSupplement && !(current.creativeSupplement.status==='not_reserved' && Number.isSafeInteger(current.creativeSupplement.retryAfter) && current.creativeSupplement.retryAfter<=now)) return current;
       const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
       const verified=supplement.creativeSupplement?.provider==='rainforest' && supplement.creativeSupplement.status==='completed' && supplement.creativeSupplement.asinVerified===asin;
-      const next={...(verified?fillGallery(current,supplement):current),aPlus:combine(current.aPlus,supplement.aPlus),brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
+      const aPlus=combine(current.aPlus,supplement.aPlus);
+      const verifiedType=verified&&aPlus===true&&supplement.creativeSupplement.aPlus===true&&supplement.creativeSupplement.aPlusType==='premium'&&supplement.aPlusType==='premium'&&current.aPlusType!=='basic';
+      const next={...(verified?fillGallery(current,supplement):current),aPlus,aPlusType:verifiedType?'premium':current.aPlusType||'unknown',brandStory:combine(current.brandStory,supplement.brandStory),supplementText:supplement.supplementText||current.supplementText||null,creativeSupplement:supplement.creativeSupplement};
       if(next.supplementText!==current.supplementText && next.supplementText)delete next.analysis;
       const updated=await this.db.prepare(`UPDATE listing_cache SET payload=? WHERE asin=? AND marketplace='US' AND postal_code='10001' AND payload=? RETURNING payload`).bind(JSON.stringify(next),asin,row.payload).first();
       if(updated) return next;

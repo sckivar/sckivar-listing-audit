@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {unsupportedBroadCompatibility} from './broad-compatibility-evidence.mjs';
+const evidence='safe to use with hair loss medications or supplements';
+const entry={status:'evident',question:'Can this be used with other hair growth treatments?',evidence};
+assert.equal(unsupportedBroadCompatibility(entry),true,'a medication-only claim cannot establish all other treatment compatibility');
+assert.equal(unsupportedBroadCompatibility({...entry,status:'partial'}),false,'an appropriately conditional opportunity is retained');
+assert.equal(unsupportedBroadCompatibility({...entry,question:'Can this be used with hair loss medications?'}),false,'a question about the named medication scope is retained');
+assert.equal(unsupportedBroadCompatibility({...entry,question:'Should I consult my stylist before using other products?'}),false,'a question about the stated consultation guidance is retained');
+assert.equal(unsupportedBroadCompatibility({...entry,evidence:'Safe to use with any other hair growth treatments.'}),false,'an explicit broad claim remains an assessment of that claim');
+assert.equal(unsupportedBroadCompatibility({...entry,evidence:'Safe to use with hair loss medications or supplements. Consult your stylist before adding other products.'}),true,'consultation advice is not a blanket compatibility claim');

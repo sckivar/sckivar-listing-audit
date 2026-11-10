@@ -16,9 +16,11 @@ export function safeCreativeEvidence(data) {
   const validAPlus = rainforest || (verifiedSupplement && supplement.aPlus === data.aPlus) ||
     (brightPremium && data.aPlus === true);
   const validBrandStory = rainforest || (verifiedSupplement && supplement.brandStory === data.brandStory);
+  const validType = rainforest || (verifiedSupplement && supplement.aPlus === true && supplement.aPlusType === data.aPlusType) || brightPremium;
   return {
     ...data,
     ...(typeof data.aPlus === 'boolean' && !validAPlus ? {aPlus:null,aPlusType:'unknown'} : {}),
+    ...(data.aPlusType && data.aPlusType !== 'unknown' && (!validType || data.aPlus !== true) ? {aPlusType:'unknown'} : {}),
     ...(typeof data.brandStory === 'boolean' && !validBrandStory ? {brandStory:null} : {})
   };
 }
