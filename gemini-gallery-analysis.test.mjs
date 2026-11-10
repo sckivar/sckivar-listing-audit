@@ -5,13 +5,21 @@ import {inspectGeminiGallery, validateGalleryFindings} from './gemini-gallery-an
 const image = i => `https://m.media-amazon.com/images/I/photo${i}.jpg`;
 const listing = {title:'Example product', imageUrls:[image(1),image(2),image(3),image(4)], email:'private@example.com', firstName:'Private'};
 const picture = () => new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg'}});
-const finding = {imageIndexes:[1],observation:'The image shows a product on a plain background.',suggestion:'Consider an additional close-up of the visible material.'};
+const finding = {imageIndexes:[1],visibleText:[],observation:'The image shows a product on a plain background.',suggestion:'Consider an additional close-up of the visible material.'};
 const reply = findings => Response.json({candidates:[{content:{parts:[{text:JSON.stringify({findings})}]}}]});
 
 test('opt-in is mandatory and incurs no network or usage reservation when absent',async()=>{
   let calls=0; const touched=async()=>{calls++; throw Error('must not run');};
   assert.deepEqual(await inspectGeminiGallery({listing,key:'private-key',reserve:touched,imageFetch:touched,aiFetch:touched}),{status:'disabled',findings:[]});
   assert.equal(calls,0);
+});
+
+test('icon-label and unreadable-text claims from the observed false positive are rejected',()=>{
+  const falsePositive={imageIndexes:[3],visibleText:['THICKER HAIR','NOURISHING'],observation:'Image 3 shows four circular benefit icons beside the product.',suggestion:'Consider adding text callouts next to the icons to improve legibility on mobile viewports.'};
+  assert.deepEqual(validateGalleryFindings({findings:[falsePositive]},[1,2,3]),[]);
+  assert.deepEqual(validateGalleryFindings({findings:[{...finding,visibleText:undefined}]},[1]),[]);
+  assert.deepEqual(validateGalleryFindings({findings:[{...finding,visibleText:['NOURISHING'],suggestion:'Add NOURISHING to communicate the benefit more clearly.'}]},[1]),[]);
+  assert.deepEqual(validateGalleryFindings({findings:[{...finding,suggestion:'The text is too small and should be enlarged.'}]},[1]),[]);
 });
 
 test('one bounded Gemini request uses actual images, reserves allowance, and excludes lead information',async()=>{

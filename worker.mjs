@@ -60,7 +60,7 @@ export default {
       if(!/^[A-Z0-9]{10}$/.test(asin))return Response.json({error:'Invalid saved listing.'},{status:400,headers});
       if(!env.AUDIT_DB||!env.GEMINI_KEY)return Response.json({error:'Gallery inspection is unavailable.'},{status:503,headers});
       try {
-        const work=previewSavedGallery({asin,db:env.AUDIT_DB,store:new AuditStore(env.AUDIT_DB),key:env.GEMINI_KEY,geminiCap:env.GEMINI_MONTHLY_CAP,allowSecondCall:env.PREVIEW_GALLERY_ALLOW_SECOND_CALL==='true',retryRequested:url.searchParams.get('retry')==='once'});
+        const work=previewSavedGallery({asin,db:env.AUDIT_DB,store:new AuditStore(env.AUDIT_DB),key:env.GEMINI_KEY,geminiCap:env.GEMINI_MONTHLY_CAP,allowSecondCall:env.PREVIEW_GALLERY_ALLOW_SECOND_CALL==='true',retryRequested:url.searchParams.get('retry')==='once',allowUpdatedPrompt:env.PREVIEW_GALLERY_UPDATED_PROMPT==='true',updatedPromptRequested:url.searchParams.get('updated_prompt')==='once'});
         if(ctx?.waitUntil)ctx.waitUntil(work.catch(()=>{}));
         return Response.json(await work,{headers});
       } catch(error) {
