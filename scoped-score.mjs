@@ -30,6 +30,14 @@ function independentAnchors(entries,sources) {
   }
   return new Set(candidates.map((_,i)=>find(i))).size;
 }
+// Score the assessed text when both sections cover at least half of their
+// applicable checks and have three independent anchors. This adapts to
+// product relevance instead of requiring a fixed number of excerpts per ASIN.
+// Unknown checks are excluded from both earned and possible points.
+export function sufficientScoreCoverage(basis) {
+ const sem=basis?.semantic,qs=basis?.questions;
+ return Boolean(sem && qs && sem.assessed>=Math.max(5,Math.ceil(sem.applicable/2)) && qs.assessed>=Math.max(4,Math.ceil(qs.applicable/2)) && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=3);
+}
 export function scopedScore({semantic,questions,sourceFields}) {
   if(!Array.isArray(semantic)||semantic.length!==11||!Array.isArray(questions)||questions.length!==10||!Array.isArray(sourceFields)) return null;
   if(semantic.map(x=>x?.id).sort().join('|')!==[...RELATIONSHIPS].sort().join('|')) return null;
@@ -49,15 +57,7 @@ export function scopedScore({semantic,questions,sourceFields}) {
   const unique=a=>independentAnchors(a,sources);
   const coverage=a=>({assessed:eligible(a).length,applicable:a.length-a.filter(x=>x.status==='not_applicable').length,unknown:a.filter(x=>x.status==='insufficient').length});
   const basis={semantic:coverage(sem),questions:coverage(ques),semanticDistinctExcerpts:unique(s),questionDistinctExcerpts:unique(q)};
-  const semAnchors=basis.semanticDistinctExcerpts, questionAnchors=basis.questionDistinctExcerpts;
-  // A slightly narrower semantic assessment is eligible only when both
-  // sections each rest on five independent excerpts. Unknowns stay excluded.
-  const enoughSemantic = s.length>=8 ? semAnchors>=4 && questionAnchors>=4 : s.length===7 && semAnchors>=5 && questionAnchors>=5;
-  // Four independently supported questions can produce a narrower, clearly
-  // scoped score only when the semantic side is especially well supported.
-  // Unknown checks remain excluded rather than scored as defects.
-  const enoughQuestions=q.length>=5 || (q.length===4 && s.length>=9 && semAnchors>=6 && questionAnchors>=4);
-  if(!enoughSemantic || !enoughQuestions) return {score:null,basis,label:'Score unavailable'};
+  if(!sufficientScoreCoverage(basis)) return {score:null,basis,label:'Score unavailable'};
   const value=x=>x.status==='evident'?1:x.status==='partial'?0.5:0;
   const ratio=(items,weight)=>items.reduce((n,x)=>n+value(x)*weight(x),0)/items.reduce((n,x)=>n+weight(x),0);
   const score=Math.round(50*ratio(s,x=>WEIGHTS[x.id])+50*ratio(q,x=>x.priority==='must'?2:1));

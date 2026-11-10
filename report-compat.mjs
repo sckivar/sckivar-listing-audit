@@ -1,4 +1,5 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
+import {sufficientScoreCoverage} from './scoped-score.mjs';
 import {creativeScoreDeduction} from './creative-score.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 export const ANALYSIS_REVISION = 39;
@@ -13,18 +14,10 @@ function classifiedStatuses(analysis) {
 export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;
   const group=(x,max,min)=>x&&Number.isInteger(x.assessed)&&Number.isInteger(x.applicable)&&Number.isInteger(x.unknown)&&x.assessed>=min&&x.assessed<=x.applicable&&x.applicable<=max&&x.unknown===x.applicable-x.assessed;
-  const anchors=(n,assessed)=>Number.isInteger(n)&&n>=4&&n<=assessed;
-  return Boolean(group(coverage.semantic,11,7)&&group(coverage.questions,10,4)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(coverage.semantic.assessed>=8||(coverage.semanticDistinctExcerpts>=5&&coverage.questionDistinctExcerpts>=5))&&(coverage.questions.assessed>=5||(coverage.semantic.assessed>=9&&coverage.semanticDistinctExcerpts>=6))); 
+  const anchors=(n,assessed)=>Number.isInteger(n)&&n>=3&&n<=assessed;
+  return Boolean(group(coverage.semantic,11,5)&&group(coverage.questions,10,4)&&anchors(coverage.semanticDistinctExcerpts,coverage.semantic.assessed)&&anchors(coverage.questionDistinctExcerpts,coverage.questions.assessed)&&(sufficientScoreCoverage(coverage)||(coverage.questions.assessed===4&&coverage.semantic.assessed>=9&&coverage.semanticDistinctExcerpts>=6&&coverage.questionDistinctExcerpts>=4)));
 };
 export function hasCompletedAnalysis(analysis) {
-  // An evaluated section can legitimately contain no substantiated findings.
-  // Require the full classification record before accepting an empty section,
-  // so truncated or malformed AI output is never mistaken for a clean result.
-  const statuses=analysis?.assessmentStatuses;
-  const sem=statuses?.semantic, qs=statuses?.questions;
-  const classified=classifiedStatuses(analysis);
-  const semEmpty=classified&&Object.values(sem).every(x=>!['partial','opportunity'].includes(x));
-  const questionEmpty=classified&&qs.every(x=>!['partial','opportunity'].includes(x.status));
   const textScore=analysis?.textScore;
   const baseScore=Number.isInteger(textScore)?Math.round(textScore*0.8):null;
   const scoredTextOnly=analysis?.scoreMethod==='preliminary-80-v1' && analysis.score===baseScore;
@@ -35,8 +28,7 @@ export function hasCompletedAnalysis(analysis) {
     (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
     analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&
     validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
-    (analysis.semantic.length>0||semEmpty)&&(analysis.questions.length>0||questionEmpty)&&
-    (analysis.semantic.length>0||analysis.questions.length>0);
+    classifiedStatuses(analysis)&&analysis.semantic.length>0&&analysis.questions.length>0;
 }
 // When a score cannot be supported, a single model's specific, anchored
 // findings can still be useful. Never turn missing coverage into a score.
@@ -45,7 +37,7 @@ export function hasProvisionalReport(data) {
   if (!/^[A-Z0-9]{10}$/.test(data?.asin||'') || a?.score!==null ||
       a.analysisRulesVersion!==3 || a.analysisRevision!==ANALYSIS_REVISION ||
       !classifiedStatuses(a) || !Array.isArray(a.semantic) || !Array.isArray(a.questions) ||
-      a.semantic.length>3 || a.questions.length>3 || a.semantic.length+a.questions.length===0) return false;
+      a.semantic.length>3 || a.questions.length>3 || a.semantic.length===0 || a.questions.length===0) return false;
   const sem=a.assessmentStatuses.semantic, qs=a.assessmentStatuses.questions;
   const fields=[data.title,...(Array.isArray(data.bullets)?data.bullets:[]),data.description,data.supplementText].map(norm).filter(Boolean);
   const supported=item=>{
@@ -58,7 +50,9 @@ export function hasProvisionalReport(data) {
   return true;
 }
 export const hasUsableReport = data => {
-  if (hasProvisionalReport(data)) return true;
+  // Reassess old unscored results once using the updated coverage policy.
+  // Keep their source snapshot; successful existing scores remain reusable.
+  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===1;
   if (!hasCompletedAnalysis(data?.analysis)) return false;
   // Recompute from the source-validated observation instead of trusting a
   // cached or model-provided deduction. Unknown or unverified facts never
