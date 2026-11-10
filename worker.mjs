@@ -114,7 +114,7 @@ export default {
     }
     if(url.pathname==='/api/detailed-audit') {
       if(env.DETAILED_AUDIT_ENABLED!=='true'||!env.AUDIT_DB||!env.AUDIT_IP_SECRET||!env.APOLLO_KEY||!env.INVITE_SECRET)return Response.json({error:'Detailed audit requests are temporarily unavailable.'},{status:503,headers});
-      const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
+      const response=await submitDetailedAudit(request,{db:env.AUDIT_DB,inviteSecret:env.INVITE_SECRET,publicAccess:env.PUBLIC_AUDIT_ENABLED==='true',allow:req=>allowAuditRequest(req,env.AUDIT_DB,env.AUDIT_IP_SECRET)});
       if(response.status===202){
         const deliveryWork=(async()=>{
         const {eventId}=await response.clone().json();
@@ -143,7 +143,9 @@ export default {
     }
     if (request.method !== 'GET') return new Response(JSON.stringify({error:'Method not allowed.'}), {status:405, headers:{...headers,allow:'GET'}});
     if(env.LIVE_AUDIT_ENABLED === 'true') {
-      if(!env.INVITE_SECRET || !await validateLeadInvite(request.headers.get('x-audit-invite'),request.headers.get('x-audit-email'),env.INVITE_SECRET)) return Response.json({error:'Use the email address associated with your invitation.'},{status:403,headers});
+      const email=request.headers.get('x-audit-email')||'';
+      if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return Response.json({error:'Please enter a valid email address.'},{status:400,headers});
+      if(env.PUBLIC_AUDIT_ENABLED!=='true' && (!env.INVITE_SECRET || !await validateLeadInvite(request.headers.get('x-audit-invite'),email,env.INVITE_SECRET))) return Response.json({error:'Use the email address associated with your invitation.'},{status:403,headers});
     }
     const asin = (url.searchParams.get('asin') || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{10}$/.test(asin)) return new Response(JSON.stringify({error:'Enter a valid ASIN.'}), {status:400,headers});
