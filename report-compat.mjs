@@ -1,7 +1,7 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
 import {creativeScoreDeduction} from './creative-score.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
-export const ANALYSIS_REVISION = 34;
+export const ANALYSIS_REVISION = 35;
 const knownStatuses=['evident','partial','opportunity','not_applicable','insufficient'];
 const relationshipIds=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const norm = value => typeof value==='string' ? value.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase() : '';

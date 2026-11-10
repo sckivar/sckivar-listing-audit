@@ -36,11 +36,13 @@ const supplementCreative = async (data, asin, adapters, reserveSource, now, need
     // Only explicitly mapped boolean source observations are used. A
     // contradiction is unknown, never silently declared present or missing.
     const combine=(a,b)=>typeof b!=='boolean'?a:typeof a!=='boolean'?b:a===b?a:null;
+    const aPlus=combine(data.aPlus,extra.aPlus);
+    const aPlusType=aPlus===true&&extra.aPlus===true&&extra.aPlusType==='premium'&&data.aPlusType!=='basic'?'premium':'unknown';
     return {...fillGallery(data,extra),
-      aPlus:combine(data.aPlus,extra.aPlus),
+      aPlus,aPlusType,
       supplementText:typeof extra.supplementText==='string'?extra.supplementText:null,
       brandStory:combine(data.brandStory,extra.brandStory),
-      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,asinVerified:asin,aPlus:extra.aPlus,brandStory:extra.brandStory}};
+      creativeSupplement:{provider:'rainforest',status:'completed',capturedAt:now,asinVerified:asin,aPlus:extra.aPlus,aPlusType:extra.aPlusType==='premium'?'premium':'unknown',brandStory:extra.brandStory}};
   } catch {
     return {...data,creativeSupplement:reserved?{provider:'rainforest',status:'unavailable'}:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
   }
@@ -64,7 +66,7 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
     const merged=await store.mergeCreative(asin,data.listingCapturedAt,extra,now);
     if(!merged) return data;
     safeToRelease=true;
-    return {...data,imageCount:merged.imageCount,imageCountComplete:merged.imageCountComplete,imageUrls:merged.imageUrls,aPlus:merged.aPlus,brandStory:merged.brandStory,supplementText:merged.supplementText,analysis:merged.analysis,creativeSupplement:merged.creativeSupplement};
+    return {...data,imageCount:merged.imageCount,imageCountComplete:merged.imageCountComplete,imageUrls:merged.imageUrls,aPlus:merged.aPlus,aPlusType:merged.aPlusType,brandStory:merged.brandStory,supplementText:merged.supplementText,analysis:merged.analysis,creativeSupplement:merged.creativeSupplement};
   } catch { return data;
   } finally { if(safeToRelease) await store.finishJob(lock); }
 };
