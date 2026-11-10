@@ -39,10 +39,12 @@ export class AuditStore {
   // Test-only: a single atomic SQLite statement reserves both counters.
   // A materialized snapshot evaluates both limits before either row changes.
   // No provider request is dispatched unless both reservations succeed.
-  async reserveTestSource(provider, providerPeriod, providerCap, testKey, testCap) {
+  async reserveTestSource(provider, providerPeriod, providerCap, testKey, testCap, floors = {}) {
     if (!['serpapi', 'brightdata', 'rainforest'].includes(provider) ||
         !Number.isSafeInteger(providerCap) || providerCap <= 0 ||
         !Number.isSafeInteger(testCap) || testCap <= 0 ||
+        !Number.isSafeInteger(floors.provider ?? 0) || (floors.provider ?? 0) < 0 ||
+        !Number.isSafeInteger(floors.test ?? 0) || (floors.test ?? 0) < 0 ||
         typeof testKey !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(testKey) ||
         typeof providerPeriod !== 'string' || !providerPeriod) return false;
     const globalProvider = 'test_source_attempts';
@@ -55,10 +57,12 @@ export class AuditStore {
       FROM (SELECT ? AS provider, ? AS period UNION ALL SELECT ?, ?) AS candidates
       CROSS JOIN counts
       WHERE counts.provider_used < ? AND counts.global_used < ?
+        AND counts.provider_used >= ? AND counts.global_used >= ?
       ON CONFLICT(provider, period) DO UPDATE SET used = provider_usage.used + 1
       RETURNING provider`)
       .bind(provider, providerPeriod, globalProvider, testKey,
-        provider, providerPeriod, globalProvider, testKey, providerCap, testCap).all();
+        provider, providerPeriod, globalProvider, testKey, providerCap, testCap,
+        floors.provider ?? 0, floors.test ?? 0).all();
     return result?.results?.length === 2;
   }
 
