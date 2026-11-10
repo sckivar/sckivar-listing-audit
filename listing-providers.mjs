@@ -116,9 +116,19 @@ const rainforestGallery = item => { const links=[item.main_image?.link,...(Array
     const enhancedImage=typeof plus.body==='string' && [...plus.body.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].some(match=>{
       try { const u=new URL(match[1]); return u.protocol==='https:' && u.hostname==='m.media-amazon.com' && !u.username && !u.password && !u.port && /^\/images\/S\/aplus-media/i.test(u.pathname); } catch { return false; }
     });
+    // Rainforest also documents an all_images array for enhanced content.
+    // An explicit false flag conflicts with an image returned there, even
+    // when the HTML/body text was omitted. A shared image path alone is not
+    // proof of the content's type (or even whether it is Brand Story), so a
+    // conflict changes the outcome to unknown rather than present.
+    const enhancedImages=Array.isArray(plus.all_images) && plus.all_images.some(value=>{
+      const raw=typeof value==='string'?value:typeof value?.link==='string'?value.link:typeof value?.url==='string'?value.url:null;
+      if(!raw)return false;
+      try {const u=new URL(raw);return u.protocol==='https:'&&['m.media-amazon.com','images-na.ssl-images-amazon.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.port&&/^\/images\/[IS]\//i.test(u.pathname);}catch{return false;}
+    });
     const extraParts=[safeLine(item.description),...(Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)):[]),aPlusText].filter(Boolean);
     const supplementText=[...new Set(extraParts)].join('\n').slice(0,10000)||null;
-    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,aPlusType:aplusTier(plus),brandStory:rainforestBrandStory(plus),videoCount:null});
+    return normalized(asin,{supplementText,title:item.title,brand:item.brand,description:safeLine(item.description)||null,bullets:Array.isArray(item.feature_bullets)?item.feature_bullets.slice(0,20).map(x=>safeLine(typeof x==='string'?x:x?.text)).filter(Boolean):[],imageCount:rainforestImageCount(item),imageCountComplete:false,imageUrls:rainforestGallery(item),aPlus:plus.has_a_plus_content===false&&(aPlusText||enhancedImage||enhancedImages)?null:typeof plus.has_a_plus_content==='boolean'?plus.has_a_plus_content:null,aPlusType:aplusTier(plus),brandStory:rainforestBrandStory(plus),videoCount:null});
   };
 }
 // Bright Data returns asynchronous snapshot IDs for slow jobs. Explicitly

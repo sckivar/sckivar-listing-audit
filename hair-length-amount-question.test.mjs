@@ -4,7 +4,13 @@ const description='Place a quarter to half dollar size amount (depending on hair
 const listing={title:'Hair Cell Therapy',bullets:[],description};
 const finding=hairLengthAmountQuestion(listing);
 assert.equal(finding.question,'How much should I use for my hair length?');
-assert.match(finding.evidence,/quarter to half dollar size amount \(depending on hair length/);
+assert.equal(finding.evidence,'a quarter to half dollar size amount (depending on hair length)');
+assert.ok(description.includes(finding.evidence),'the complete quote is an exact contiguous excerpt');
+const unparenthesized='Apply a pea to dime-sized amount depending on your hair length.';
+assert.equal(hairLengthAmountQuestion({...listing,description:unparenthesized}).evidence,'a pea to dime-sized amount depending on your hair length');
+const leadingParenthesis='Apply (a pea to dime-sized amount) depending on your hair length.';
+assert.equal(hairLengthAmountQuestion({...listing,description:leadingParenthesis}).evidence,'(a pea to dime-sized amount) depending on your hair length');
+assert.equal(hairLengthAmountQuestion({...listing,description:'Apply a pea to dime-sized amount (depending on your hair length, texture and thickness).'}),null,'do not show an unbalanced or incomplete parenthetical');
 assert.match(finding.issue,/If it is not explained elsewhere/);
 assert.doesNotMatch(finding.issue,/use two|use one|guarantee/i);
 for(const text of ['For short hair use a quarter size amount; for long hair use a half dollar size amount.','Use a pea to dime-sized amount depending on your hair length. For shoulder-length hair, use a dime-sized amount.'])assert.equal(hairLengthAmountQuestion({...listing,description:text}),null,'length-specific guidance is not flagged');
