@@ -23,6 +23,7 @@ import {safeCreativeEvidence} from './creative-provenance.mjs';
 import {retryAuditRequests} from './audit-retry.mjs';
 import {analyzeFixture} from './fixture-report.mjs';
 import {analyzeCachedPreview} from './cached-preview.mjs';
+import {previewSavedGallery, SAVED_GALLERY_HOST} from './preview-saved-gallery.mjs';
 
 async function analyzeListing(env, store, data) {
   const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
@@ -47,9 +48,26 @@ export default {
     // A disabled preview remains closed except for the explicitly enabled,
     // Cloudflare Access-protected saved-fixture diagnostics below. Those
     // routes never invoke listing providers or Apollo.
-    const isSavedDiagnostic=env.PREVIEW_SAVED_TEST==='true' && (url.pathname==='/team/test-saved-listing'||url.pathname==='/team/test-saved-status');
+    const isGalleryDiagnostic=env.PREVIEW_DISABLED==='true' && env.PREVIEW_GALLERY_TEST==='true' && url.hostname===SAVED_GALLERY_HOST && url.pathname==='/team/test-saved-gallery';
+    const isSavedDiagnostic=(env.PREVIEW_SAVED_TEST==='true' && (url.pathname==='/team/test-saved-listing'||url.pathname==='/team/test-saved-status')) || isGalleryDiagnostic;
     if (env.PREVIEW_DISABLED === 'true' && !isSavedDiagnostic) return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+    if (url.pathname==='/team/test-saved-gallery') {
+      if (!isGalleryDiagnostic || request.method!=='GET') return new Response('Not found', {status:404,headers});
+      const authorized=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
+      if(!authorized)return new Response('Team access required.',{status:401,headers});
+      const asin=(url.searchParams.get('asin')||'').trim().toUpperCase();
+      if(!/^[A-Z0-9]{10}$/.test(asin))return Response.json({error:'Invalid saved listing.'},{status:400,headers});
+      if(!env.AUDIT_DB||!env.GEMINI_KEY)return Response.json({error:'Gallery inspection is unavailable.'},{status:503,headers});
+      try {
+        const work=previewSavedGallery({asin,db:env.AUDIT_DB,store:new AuditStore(env.AUDIT_DB),key:env.GEMINI_KEY,geminiCap:env.GEMINI_MONTHLY_CAP});
+        if(ctx?.waitUntil)ctx.waitUntil(work.catch(()=>{}));
+        return Response.json(await work,{headers});
+      } catch(error) {
+        if(error instanceof Pending)return Response.json({error:'Gallery inspection is in progress.'},{status:202,headers});
+        return Response.json({error:'Saved gallery inspection is unavailable.'},{status:503,headers});
+      }
+    }
     // Private preview check: the saved example only, without listing-provider
     // adapters or Apollo. Access must validate before database or AI access.
     if (url.pathname === '/team/test-saved-listing' || url.pathname === '/team/test-saved-status') {

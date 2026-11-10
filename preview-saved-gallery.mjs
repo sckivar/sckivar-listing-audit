@@ -1,0 +1,87 @@
+import {approvedImageUrl, inspectGeminiGallery, validateGalleryFindings} from './gemini-gallery-analysis.mjs';
+import {Pending} from './fallback.mjs';
+
+// The fixed hostname is an additional defense beyond PREVIEW_DISABLED and
+// Cloudflare Access: changing a production environment variable alone can
+// never expose this diagnostic on the production Worker or custom domain.
+export const SAVED_GALLERY_HOST = 'codex-audit-cached-review-sckivar-listing-audit.sckivar.workers.dev';
+const revision = 1;
+const periodFor = now => new Date(now).toISOString().slice(0,7);
+
+async function reservePreviewGemini(db, period, cap) {
+  if (!Number.isSafeInteger(cap) || cap <= 0) return false;
+  // The preview may consume at most one call per calendar month, and that
+  // call must also fit the existing finite shared Gemini monthly allowance.
+  // Reserve both atomically to avoid racing other requests or wasting a
+  // preview reservation when the shared allowance is exhausted.
+  const result=await db.prepare(`WITH counts(shared_used, preview_used) AS MATERIALIZED (
+      SELECT COALESCE((SELECT used FROM provider_usage WHERE provider = ? AND period = ?),0),
+             COALESCE((SELECT used FROM provider_usage WHERE provider = ? AND period = ?),0)
+    )
+    INSERT INTO provider_usage (provider,period,used)
+    SELECT candidates.provider,candidates.period,1
+    FROM (SELECT ? AS provider, ? AS period UNION ALL SELECT ?, ?) AS candidates
+    CROSS JOIN counts
+    WHERE counts.shared_used < ? AND counts.preview_used < 1
+    ON CONFLICT(provider,period) DO UPDATE SET used=provider_usage.used+1
+    RETURNING provider`)
+    .bind('ai_gemini',period,'ai_gemini_gallery_preview',period,
+      'ai_gemini',period,'ai_gemini_gallery_preview',period,cap).all();
+  return result?.results?.length===2;
+}
+
+/** Called only after the worker verifies hostname, preview flags and Access. */
+export async function previewSavedGallery({asin,db,store,key,geminiCap,now=Date.now()}) {
+  if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
+  const source=await store.cachedSource(asin,now);
+  if (!source || source.asin!==asin || source.marketplace!=='US' || !Array.isArray(source.imageUrls)) throw new Error('Saved gallery unavailable');
+  const imageUrls=source.imageUrls.slice(0,7).map(approvedImageUrl);
+  const seen=new Set(), images=[];
+  for (const [index,url] of imageUrls.entries()) {
+    if (!url || seen.has(url)) continue;
+    seen.add(url); images.push({index:index+1,url});
+    if (images.length===3) break;
+  }
+  if (!images.length) throw new Error('Saved gallery unavailable');
+  const bytes=new TextEncoder().encode(JSON.stringify({imageUrls,version:revision}));
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  const cacheKey='gallery-preview:'+asin;
+  const read=async()=>{
+    const row=await db.prepare('SELECT payload FROM fixture_reports WHERE asin=? AND source_hash=? AND analysis_revision=?').bind(cacheKey,hash,revision).first();
+    try {
+      const value=JSON.parse(row?.payload||'null');
+      if (!value || !['completed','unavailable'].includes(value.status)) return null;
+      return {source:'saved_gallery',asin,images,status:value.status,findings:validateGalleryFindings(value,images.map(x=>x.index))};
+    } catch { return null; }
+  };
+  let cached=await read(); if(cached)return cached;
+  // A separate lease avoids contending with the existing text-only fixture
+  // diagnostic. It can expire only after the bounded image/AI timeouts.
+  const jobKey='gallery-preview:'+asin, token=crypto.randomUUID();
+  const lease=await db.prepare(`INSERT INTO listing_jobs (asin,state,snapshot_id,updated_at)
+    VALUES (?,'dispatching',?,?) ON CONFLICT(asin) DO UPDATE SET
+    state='dispatching',snapshot_id=excluded.snapshot_id,updated_at=excluded.updated_at
+    WHERE listing_jobs.state='dispatching' AND listing_jobs.updated_at < ? RETURNING snapshot_id`)
+    .bind(jobKey,token,now,now-180000).first();
+  if(lease?.snapshot_id!==token)throw new Pending('Gallery inspection is in progress');
+  try {
+    cached=await read();if(cached)return cached;
+    let reserved=false;
+    const result=await inspectGeminiGallery({enabled:true,listing:{imageUrls},key,
+      reserve:async name=>{
+        if(name!=='gemini')return false;
+        reserved=await reservePreviewGemini(db,periodFor(now),Number(geminiCap));
+        return reserved;
+      }});
+    // A failed model call consumes the reservation and is cached so a browser
+    // reload cannot spend another AI request. A missing configuration or image
+    // fetch failure costs no AI call and is not cached.
+    if(result.status==='completed'||(reserved&&result.status==='unavailable')) {
+      await db.prepare('INSERT INTO fixture_reports (asin,source_hash,analysis_revision,payload,created_at) VALUES (?,?,?,?,?) ON CONFLICT(asin,source_hash,analysis_revision) DO NOTHING')
+        .bind(cacheKey,hash,revision,JSON.stringify(result),now).run();
+    }
+    return {source:'saved_gallery',asin,images,...result};
+  } finally {
+    await db.prepare("DELETE FROM listing_jobs WHERE asin=? AND state='dispatching' AND snapshot_id=?").bind(jobKey,token).run();
+  }
+}
