@@ -52,7 +52,7 @@
    if(assessment.policy.showTitleWarning){const box=add(section,'div','','panel');add(box,'p','Listing Format · US','tag');const warning=add(box,'div','','warning-line');add(warning,'h2','Review the Title');add(warning,'span','Opportunity','warning-chip attention');add(box,'p',assessment.policy.titleMessage||`Your title has ${assessment.policy.titleLength} characters. Consider shortening it so shoppers can understand the product at a glance. Check Amazon’s title requirements for your category before making changes.`);const link=add(box,'a','Amazon Title Guidance','source-link');link.href='https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470';}
    const score=input.analysis&&input.analysis.score;
    const provisional=input.analysis?.provisional===true&&score===null;
-   const commonValid=input.analysis?.analysisRulesVersion===3&&[9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37].includes(input.analysis?.analysisRevision)&&Array.isArray(input.analysis?.semantic)&&Array.isArray(input.analysis?.questions);
+   const commonValid=input.analysis?.analysisRulesVersion===3&&[9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38].includes(input.analysis?.analysisRevision)&&Array.isArray(input.analysis?.semantic)&&Array.isArray(input.analysis?.questions);
    // Apply the same deductions only to confirmed creative gaps that are
    // actually displayed; unknown image/video/A+ data cannot lower a score.
    let creativeDeduction=0;
