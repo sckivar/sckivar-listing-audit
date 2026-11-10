@@ -29,7 +29,9 @@ async function analyzeListing(env, store, data) {
   const period=new Date().toISOString().slice(0,7);
   const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
   const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]),{
-    improvementMs:8000,
+    // One verified finding per section meets the accepted minimum.
+    // Return that report immediately rather than spending on more AI calls.
+    improvementMs:0,
     isUsable:analysis=>hasUsableReport({...data,analysis:{...analysis,version:3}})
   });
   return {...result.value,analysisProvider:result.provider,version:3};

@@ -1,3 +1,4 @@
+import {frequencyAlreadyAnswered} from './answered-frequency.mjs';
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
 import {sufficientScoreCoverage} from './scoped-score.mjs';
 import {creativeScoreDeduction} from './creative-score.mjs';
@@ -28,7 +29,8 @@ export function hasCompletedAnalysis(analysis) {
     (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
     analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&
     validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
-    classifiedStatuses(analysis)&&analysis.semantic.length>0&&analysis.questions.length>0;
+    classifiedStatuses(analysis)&&analysis.semantic.length>0&&analysis.questions.length>0&&
+    ![...analysis.semantic,...analysis.questions].some(frequencyAlreadyAnswered);
 }
 // When a score cannot be supported, a single model's specific, anchored
 // findings can still be useful. Never turn missing coverage into a score.
@@ -38,6 +40,7 @@ export function hasProvisionalReport(data) {
       a.analysisRulesVersion!==3 || a.analysisRevision!==ANALYSIS_REVISION ||
       !classifiedStatuses(a) || !Array.isArray(a.semantic) || !Array.isArray(a.questions) ||
       a.semantic.length>3 || a.questions.length>3 || a.semantic.length===0 || a.questions.length===0) return false;
+  if ([...a.semantic,...a.questions].some(frequencyAlreadyAnswered)) return false;
   const sem=a.assessmentStatuses.semantic, qs=a.assessmentStatuses.questions;
   const fields=[data.title,...(Array.isArray(data.bullets)?data.bullets:[]),data.description,data.supplementText].map(norm).filter(Boolean);
   const supported=item=>{

@@ -1,3 +1,4 @@
+import {frequencyAlreadyAnswered} from './answered-frequency.mjs';
 import {applyExplicitClaimRules} from './explicit-claim-rules.mjs';
 import {Unavailable} from './fallback.mjs';
 import {scopedScore} from './scoped-score.mjs';
@@ -168,7 +169,7 @@ const check=(out,content,listing)=>{
   const wording=[entry.issue,entry.question||''].join(' ');
   // Explicit AM/PM directions already answer application frequency.
   // Do not penalize this as a missing frequency merely by adding 'optimal'.
-  if(/\b(?:how often|application frequency|apply.{0,25}frequency)\b/i.test(wording) && /\b(?:morning and night|morning and evening|twice (?:a |per )?day|am and pm|am\s*\/\s*pm)\b/i.test(entry.evidence||'')) {entry.status='evident';delete entry.issue;continue;}
+  if(frequencyAlreadyAnswered(entry)) {entry.status='evident';delete entry.issue;continue;}
 
   // A cosmetic or friction cream is not necessarily a drug. Do not ask for
   // "active" or "medicinal" ingredients on the strength of a generic cream
