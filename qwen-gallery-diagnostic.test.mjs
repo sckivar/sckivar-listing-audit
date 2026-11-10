@@ -49,4 +49,15 @@ try{
   assert.equal((await previewSavedQwen(params)).status,'unavailable');assert.equal((await previewSavedQwen(params)).status,'unavailable');assert.equal(calls,1);
   assert.equal(fresh.prepare("SELECT used FROM provider_usage WHERE provider='ai_cloudflare_gallery_qwen_preview'").get().used,1);
  });
+ await test('worker returns 202, keeps work alive and exposes only Access-protected status',async()=>{
+  const fresh=new DatabaseSync(':memory:');for(const f of ['schema.sql','fixture-report-schema.sql'])fresh.exec(await readFile(new URL(f,import.meta.url),'utf8'));
+  fresh.prepare("INSERT INTO listing_cache VALUES(?,'US','10001',?,?)").run(QWEN_ASIN,JSON.stringify(source),now+60000);
+  const d={prepare(q){let v=[];return{bind(...x){v=x;return this},async first(){return fresh.prepare(q).get(...v)??null},async all(){return{results:fresh.prepare(q).all(...v)}},async run(){return fresh.prepare(q).run(...v)}}}};
+  let release,entered,waited;const gate=new Promise(r=>release=r),started=new Promise(r=>entered=r);
+  const e={...env,AUDIT_DB:d,AI:{async run(){entered();await gate;return{response:'{"findings":[]}'}}}};
+  const response=await worker.fetch(req(),e,{waitUntil(p){waited=p}});assert.equal(response.status,202);assert.equal((await response.json()).status,'in_progress');assert.ok(waited);await started;
+  const status=(auth=true)=>new Request(`https://${SAVED_GALLERY_HOST}/team/test-saved-qwen-status?asin=${QWEN_ASIN}&image=3`,{headers:auth?{'Cf-Access-Jwt-Assertion':token}:{}});
+  assert.equal((await worker.fetch(status(false),e)).status,401);assert.equal((await (await worker.fetch(status(),e)).json()).status,'in_progress');
+  release();await waited;assert.equal((await (await worker.fetch(status(),e)).json()).status,'completed');
+ });
 }finally{globalThis.fetch=original}

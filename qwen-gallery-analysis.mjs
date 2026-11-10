@@ -16,7 +16,7 @@ async function imageBytes(response){
 }
 function encode(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 
-export async function inspectQwenGallery({enabled=false,imageUrl,binding,reserve,imageFetch=fetch,timeoutMs=45000}={}) {
+export async function inspectQwenGallery({enabled=false,imageUrl,binding,reserve,imageFetch=fetch,timeoutMs=20000}={}) {
   if(enabled!==true)return{status:'disabled',findings:[]};
   if(imageUrl!==QWEN_IMAGE||typeof binding?.run!=='function'||typeof reserve!=='function')return{status:'unavailable',findings:[]};
   let bytes;try{bytes=await imageBytes(await imageFetch(imageUrl,{redirect:'manual',signal:AbortSignal.timeout(6000)}))}catch{return{status:'unavailable',findings:[]}}
