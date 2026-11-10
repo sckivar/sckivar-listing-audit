@@ -10,7 +10,18 @@
    const rest=title.slice(brand.length);
    if(!rest||!/[\p{L}\p{N}]/u.test(rest[0]))product=rest.replace(/^[\s:|–—\-·®™]+/u,'');
   }
-  const chars=Array.from(product);if(chars.length>75){const prefix=chars.slice(0,75).join('');const space=prefix.lastIndexOf(' ');product=(space>=40?prefix.slice(0,space):prefix).trimEnd()+'…';}
+  // Listing titles often append benefits and keywords after a spaced dash or
+  // pipe. Preserve hyphens and dashes inside words, numbers, and measurements.
+  const parts=product.split(/\s+(?:[-–—]|\|)\s+/u).map(clean).filter(Boolean);
+  if(parts.length>1){
+   product=parts[0];
+   // A short category followed by a short named line often needs both to
+   // identify the product; do not append quantities or marketing phrases.
+   const next=parts[1],firstWords=product.split(/\s+/u).length,nextWords=next.split(/\s+/u).length;
+   if(firstWords<=2&&nextWords>=2&&nextWords<=4&&!/\d/u.test(next)&&!/\b(?:extra|strength|for|with|without|pack|set|value|bulk|free|new|best|sale|limited)\b/iu.test(next)&&product.length+next.length<=55)product+=' – '+next;
+  }
+  product=product.replace(/\s+for\s+(?:men|women)(?:\s*(?:&|and)\s*(?:men|women))?\s*$/iu,'').trim();
+  const chars=Array.from(product);if(chars.length>65){const prefix=chars.slice(0,65).join('');const space=prefix.lastIndexOf(' ');product=(space>=35?prefix.slice(0,space):prefix).trimEnd()+'…';}
   return brand&&product?brand+' · '+product:brand||product||'Your Listing';
  };
  const bindReport=(section,id,email)=>{section.dataset.auditAsin=id;section.dataset.auditEmail=email.trim().toLowerCase()};
@@ -41,7 +52,7 @@
    if(assessment.policy.showTitleWarning){const box=add(section,'div','','panel');add(box,'p','Listing Format · US','tag');const warning=add(box,'div','','warning-line');add(warning,'h2','Review the Title');add(warning,'span','Opportunity','warning-chip attention');add(box,'p',assessment.policy.titleMessage||`Your title has ${assessment.policy.titleLength} characters. Consider shortening it so shoppers can understand the product at a glance. Check Amazon’s title requirements for your category before making changes.`);const link=add(box,'a','Amazon Title Guidance','source-link');link.href='https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470';}
    const score=input.analysis&&input.analysis.score;
    const provisional=input.analysis?.provisional===true&&score===null;
-   const commonValid=input.analysis?.analysisRulesVersion===3&&[9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36].includes(input.analysis?.analysisRevision)&&Array.isArray(input.analysis?.semantic)&&Array.isArray(input.analysis?.questions);
+   const commonValid=input.analysis?.analysisRulesVersion===3&&[9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37].includes(input.analysis?.analysisRevision)&&Array.isArray(input.analysis?.semantic)&&Array.isArray(input.analysis?.questions);
    // Apply the same deductions only to confirmed creative gaps that are
    // actually displayed; unknown image/video/A+ data cannot lower a score.
    let creativeDeduction=0;

@@ -61,4 +61,14 @@ text=await render(revised);
 assert.match(text,/59/);assert.match(text,/3 more images missing/);assert.match(text,/A\+ Content Missing/);assert.match(text,/Listing Video Missing/);
 await render({...revised,analysis:{...revised.analysis,creativeDeduction:8}},{expectInvalid:true});
 await render({...revised,imageCountComplete:false},{expectInvalid:true});
+// Product headings retain the brand and concise product name without pulling
+// in the advertising suffix; hyphenated words and measurements stay intact.
+text=await render({...listing,brand:'Ovation Hair',title:'Ovation Hair Cell Therapy Hair Growth & Scalp Treatment for Men & Women - For All Hair Types, Helps Reduce Breakage & Split Ends - with Biotin'});
+assert.ok(text.includes('Ovation Hair · Cell Therapy Hair Growth & Scalp Treatment'));assert.ok(!text.includes('Ovation Hair · Cell Therapy Hair Growth & Scalp Treatment for Men & Women'));
+text=await render({...listing,brand:'Pneuma',title:'Pneuma Nasal Strips – Performance Competition Plus – Extra Strength Nose Strips for Breathing'});
+assert.ok(text.includes('Pneuma · Nasal Strips – Performance Competition Plus'));assert.ok(!text.includes('Pneuma · Nasal Strips – Performance Competition Plus – Extra Strength'));
+text=await render({...listing,brand:'Trail Co',title:'Trail Co Super-Hold Wrap 2-3 ft - 12 Pack for Hiking'});
+assert.ok(text.includes('Trail Co · Super-Hold Wrap 2-3 ft'));assert.ok(!text.includes('Trail Co · Super-Hold Wrap 2-3 ft – 12 Pack'));
+text=await render({...listing,brand:'',title:'Luminous Sleep Mask - Eye Mask for Travel'});assert.ok(text.includes('Luminous Sleep Mask'));assert.ok(!text.includes('Luminous Sleep Mask - Eye Mask for Travel'));
+text=await render({...listing,brand:'',title:''});assert.ok(text.includes('Your Listing'));
 console.log('Real assessment and renderer work together for cached evidence and creative edge cases; all I/O is simulated.');
