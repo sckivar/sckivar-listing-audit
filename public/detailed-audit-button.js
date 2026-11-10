@@ -13,7 +13,6 @@ export function installDetailedAuditButton({document, fetcher=fetch, makeId=()=>
   const report=button.closest('[data-audit-asin][data-audit-email]');
   if(!report || report.hidden || report.dataset.auditAsin!==asin || report.dataset.auditEmail!==email.toLowerCase()) {onError('Please check your listing score again before requesting your detailed audit.');return;}
   const invite=getInvite();
-  if(!invite){onError('Please use the link from your Sckivar email.');return;}
   const identity=JSON.stringify([firstName,email.toLowerCase(),asin,invite]);
   if(!submission||submission.identity!==identity)submission={identity,eventId:makeId()};
   if(submission.confirmed){onSuccess();return;}
