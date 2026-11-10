@@ -4,7 +4,7 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {retrieveListing} from './retrieve.mjs';
 import {serpApi, brightData, brightDataResult, rainforest} from './listing-providers.mjs';
-import {gemini, openRouter, cloudflareAI, cloudflareBinding, cloudflarePreviewModel} from './analysis-providers.mjs';
+import {revalidateSavedAssessment, gemini, openRouter, cloudflareAI, cloudflareBinding, cloudflarePreviewModel} from './analysis-providers.mjs';
 import {firstAvailable, AI_ORDER, Pending} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 import {submitDetailedAudit} from './audit-submission.mjs';
@@ -137,7 +137,7 @@ export default {
       return response;
     }
     if (url.pathname !== '/api/listing-readiness') {
-      if (!env.ASSETS || !['/','/listing-readiness','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js','/detailed-audit-init.js','/detailed-audit-button.js'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
+      if (!env.ASSETS || !['/','/listing-readiness','/listing-readiness.html','/listing-readiness-live.js','/listing-readiness-assessment.js','/detailed-audit-init.js','/detailed-audit-button.js','/audit-brand.css','/helvetica-now-regular.woff2','/helvetica-now-bold.woff2','/helvetica-now-black.woff2'].includes(url.pathname)) return new Response('Not found', {status:404, headers});
       const assetUrl=new URL(request.url); if(assetUrl.pathname==='/')assetUrl.pathname='/listing-readiness';
       const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
       const h=new Headers(asset.headers);h.set('x-robots-tag','noindex, nofollow, noarchive');h.set('x-content-type-options','nosniff');h.set('referrer-policy','no-referrer');h.set('cache-control','no-store');
@@ -206,6 +206,8 @@ export default {
       const rainforestSupplementCap=Number(env.RAINFOREST_LIFETIME_CAP);
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env),allowNewCreativeSupplement:false,rainforestSupplementCap});
       result.data=safeCreativeEvidence(result.data);
+      const repaired=revalidateSavedAssessment(result.data);
+      if(repaired){const candidate={...result.data,analysis:repaired};if(hasUsableReport(candidate)&&Number.isSafeInteger(candidate.listingCapturedAt)){const expiry=Math.min(Date.now()+86400000,candidate.listingCapturedAt+30*86400000);if(expiry>Date.now()){await store.saveCache(asin,candidate,expiry);result.data=candidate;}}}
       if (hasUsableReport(result.data)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       const analysisLease=await store.beginAnalysisJob(analysisJob);

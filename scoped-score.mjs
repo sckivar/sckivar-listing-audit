@@ -33,10 +33,10 @@ function independentAnchors(entries,sources) {
 // This preliminary score describes supported listing-text checks, not unknown
 // content. Require five validated checks and three independent source anchors
 // per section, or four questions when semantic coverage has nine checks and
-// six anchors. This is the same policy used by report validation and display.
+// three semantic anchors and four question anchors. This is the same policy used by report validation and display.
 // Unknowns and duplicate concerns never earn or lose points.
 export function sufficientScoreCoverage(basis) {
- return Boolean(basis?.semantic?.assessed>=5 && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=3 && (basis?.questions?.assessed>=5 || (basis?.questions?.assessed===4 && basis.semantic.assessed>=9 && basis.semanticDistinctExcerpts>=6 && basis.questionDistinctExcerpts>=4)));
+ return Boolean(basis?.semantic?.assessed>=5 && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=3 && (basis?.questions?.assessed>=5 || (basis?.questions?.assessed===4 && basis.semantic.assessed>=9 && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=4)));
 }
 export function scopedScore({semantic,questions,sourceFields}) {
   if(!Array.isArray(semantic)||semantic.length!==11||!Array.isArray(questions)||questions.length!==10||!Array.isArray(sourceFields)) return null;
