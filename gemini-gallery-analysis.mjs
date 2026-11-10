@@ -81,7 +81,7 @@ export function validateGalleryFindings(raw, imageIndexes) {
  * allowance. No source-provider request, retry, or paid-model fallback occurs.
  * No lead name, address, email, or other customer fields are sent to Google.
  */
-export async function inspectGeminiGallery({enabled = false, listing, key, reserve, imageFetch = fetch, aiFetch = fetch, onImageDiagnostic} = {}) {
+export async function inspectGeminiGallery({enabled = false, listing, key, reserve, imageFetch = fetch, aiFetch = fetch, onImageDiagnostic, onModelDiagnostic} = {}) {
   if (enabled !== true) return {status:'disabled', findings:[]};
   if (typeof key !== 'string' || !key || typeof reserve !== 'function' || !Array.isArray(listing?.imageUrls)) return {status:'unavailable', findings:[]};
   const seen = new Set(), candidates = [];
@@ -123,20 +123,30 @@ export async function inspectGeminiGallery({enabled = false, listing, key, reser
     parts.push({text:`Gallery image ${image.index}`});
     parts.push({inlineData:{mimeType:image.mime, data:base64(image.bytes)}});
   }
+  const modelDiagnostic={outcome:'network_error'};
   try {
     const response = await aiFetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
       method:'POST', headers:{'content-type':'application/json', 'x-goog-api-key':key},
       signal:AbortSignal.timeout(35_000),
       body:JSON.stringify({contents:[{role:'user',parts}], generationConfig:{responseMimeType:'application/json', temperature:0.1}})
     });
-    if (!response.ok) return {status:'unavailable', findings:[]};
+    if(Number.isInteger(response.status)&&response.status>=0&&response.status<=599)modelDiagnostic.httpStatus=response.status;
+    if (!response.ok) { modelDiagnostic.outcome='http_error'; return {status:'unavailable', findings:[]}; }
     const raw = await readBounded(response, MAX_RESPONSE_BYTES);
-    if (!raw) return {status:'unavailable', findings:[]};
-    const data = JSON.parse(new TextDecoder().decode(raw));
-    const text = data?.candidates?.[0]?.content?.parts?.map(x => typeof x?.text === 'string' ? x.text : '').join('');
-    if (!text || text.length > MAX_RESPONSE_BYTES) return {status:'unavailable', findings:[]};
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed?.findings)) return {status:'unavailable', findings:[]};
+    if (!raw) { modelDiagnostic.outcome='invalid_response'; return {status:'unavailable', findings:[]}; }
+    let data;
+    try { data=JSON.parse(new TextDecoder().decode(raw)); }
+    catch { modelDiagnostic.outcome='invalid_json'; return {status:'unavailable', findings:[]}; }
+    const responseParts=data?.candidates?.[0]?.content?.parts;
+    if(!Array.isArray(responseParts)){modelDiagnostic.outcome='invalid_response';return {status:'unavailable', findings:[]};}
+    const text = responseParts.map(x => typeof x?.text === 'string' ? x.text : '').join('');
+    if (!text || text.length > MAX_RESPONSE_BYTES) { modelDiagnostic.outcome='invalid_response'; return {status:'unavailable', findings:[]}; }
+    let parsed;
+    try { parsed=JSON.parse(text); }
+    catch { modelDiagnostic.outcome='invalid_json'; return {status:'unavailable', findings:[]}; }
+    if (!Array.isArray(parsed?.findings)) { modelDiagnostic.outcome='invalid_response'; return {status:'unavailable', findings:[]}; }
+    modelDiagnostic.outcome='completed';
     return {status:'completed', findings:validateGalleryFindings(parsed, selected.map(x=>x.index))};
-  } catch { return {status:'unavailable', findings:[]}; }
+  } catch (error) { if(error?.name==='TimeoutError'||error?.name==='AbortError')modelDiagnostic.outcome='timeout'; return {status:'unavailable', findings:[]}; }
+  finally { if(typeof onModelDiagnostic==='function')try{onModelDiagnostic(modelDiagnostic)}catch{} }
 }
