@@ -108,7 +108,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
         if(validScore && (!bestScored || scoredBalance>bestScored.balance ||
           (scoredBalance===bestScored.balance && (scoredTotal>bestScored.total || (scoredTotal===bestScored.total && semanticCount>bestScored.semanticCount))))) {
           bestScored={provider:name,value,balance:scoredBalance,total:scoredTotal,semanticCount};
-          if(typeof isUsable==='function' && improvementDeadline===null) improvementDeadline=Date.now()+Math.max(0,improvementMs);
+          if(typeof isUsable==='function' && improvementDeadline===null && scoredBalance>0) improvementDeadline=Date.now()+Math.max(0,improvementMs);
         }
         if (!bestPartial || quality > bestPartial.quality) bestPartial = {provider:name,value,quality};
       }
