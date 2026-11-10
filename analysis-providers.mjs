@@ -4,6 +4,8 @@ import {ANALYSIS_REVISION} from './report-compat.mjs';
 import {samePackageWeightConcern} from './duplicated-weight-concern.mjs';
 import {unsupportedVariantAssertion,answeredSelectedVariantQuestion} from './selected-variant-evidence.mjs';
 import {unsupportedCalorieQuestion} from './calorie-question-evidence.mjs';
+import {itemWeightConflict} from './item-weight-conflict.mjs';
+import {weatherClaimFinding} from './weather-claim-finding.mjs';
 const relationships=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 // Net-contents evidence must be labeled; generic item or shipping weight is
 // not proof of the contents' net weight. Preserve per-pack ambiguity.
@@ -204,6 +206,20 @@ const check=(out,content)=>{
   if(genericUseSituation||genericWhyMatters||ageContradiction||(fishAllergy&&fishIngredient&&fishSuitability)) {entry.status='insufficient';continue;}
   if((intl.test(wording)&&!intl.test(contextText))||ratio.test(wording)||(peanut.test(wording)&&!peanut.test(contextText))||(toxin.test(wording)&&!toxin.test(contextText))||(peanut.test(wording)&&peanut.test(contextText)&&(presence.test(wording)||/\b(?:suitab(?:le|ility)|safe(?:ty)?|allerg(?:y|ies|en|ens|ic))\b/i.test(wording))&&!crossContact.test(wording))) entry.status='insufficient';
  }
+ // Two explicit, contradictory item-weight claims are a concrete concern.
+ // Add one grounded classification only when it does not displace another
+ // specific semantic opportunity; never count the same weight gap twice.
+ const weightConflict=itemWeightConflict(content);
+ if(weightConflict){
+  const spec=out.semantic.find(x=>x.id==='specification');
+  if(spec&&['evident','insufficient','not_applicable'].includes(spec.status)){
+   Object.assign(spec,{status:'partial',evidence:weightConflict.evidence,issue:weightConflict.issue});
+   for(const q of out.questions){
+    const wording=[q.question,q.issue].filter(Boolean).join(' ');
+    if(['evident','partial','opportunity'].includes(q.status)&&/\b(?:(?:item|product)\s+weight|weight\s+of\s+(?:the\s+)?(?:item|product)|how\s+much\s+does\s+(?:the\s+)?(?:item|product|it)\s+weigh)\b/i.test(wording)&&! /\b(?:capacity|support|shipping|package|per\s+(?:pack|item|unit))\b/i.test(wording))q.status='insufficient';
+   }
+  }
+ }
  if(out.questions.some(x=>!['must','should'].includes(x.priority)||typeof x.question!=='string'||x.question.length<5))throw new Unavailable();
  // A broad timing claim can be present while its exact duration is unclear.
  // If the model independently identified that specific gap as a grounded
@@ -211,6 +227,8 @@ const check=(out,content)=>{
  // returned. Require a timing quote and another distinct question; never
  // invent a new claim or turn an irrelevant relationship into an issue.
  let derivedSemantic=0;
+ const weather=weatherClaimFinding(content,out.semantic,out.questions);
+ if(weather){Object.assign(weather.target,{status:'partial',evidence:weather.evidence,issue:weather.issue});derivedSemantic++;}
  if(!out.semantic.some(x=>['opportunity','partial'].includes(x.status))){
   const target=out.semantic.find(x=>x.id==='timing'&&x.status==='evident');
   const gaps=out.questions.filter(q=>['opportunity','partial'].includes(q.status));
@@ -237,6 +255,7 @@ const check=(out,content)=>{
   }
  }
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=concernKey(item)||item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
+ if(weightConflict){const index=semantic.findIndex(x=>x.id==='specification'&&x.issue===weightConflict.issue);if(index>0)semantic.unshift(...semantic.splice(index,1));}
  // Exclude unknown and inapplicable checks. A score is withheld when too
  // little has been assessed; it is Sckivar's estimate, not Amazon's score.
  const issueKey=entry=>entry.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();

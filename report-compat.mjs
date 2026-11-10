@@ -1,5 +1,5 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 32;
+export const ANALYSIS_REVISION = 33;
 const knownStatuses=['evident','partial','opportunity','not_applicable','insufficient'];
 const relationshipIds=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const norm = value => typeof value==='string' ? value.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase() : '';

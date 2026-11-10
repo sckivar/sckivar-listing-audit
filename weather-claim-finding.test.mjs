@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {weatherClaimFinding} from './weather-claim-finding.mjs';
+const semantics=()=>[{id:'situation',status:'evident',evidence:'camping hammock'}];
+const input={title:'Grand Trunk hammock',bullets:['Weather resistant fabric; reflective end-loops','Includes two lightweight aluminum carabiners'],description:'Made from nylon'};
+const finding=weatherClaimFinding(input,semantics(),[]);
+assert.ok(finding);
+assert.equal(finding.evidence,'Weather resistant fabric');
+assert.match(finding.issue,/If this is not already clear elsewhere/);
+assert.doesNotMatch(finding.issue,/missing|lacks|not (?:included|provided|specified|shown)/i);
+assert.equal(weatherClaimFinding({...input,bullets:['Weather resistant fabric keeps you dry in light rain']},semantics(),[]),null,'specific conditions are already stated');
+assert.equal(weatherClaimFinding({...input,bullets:['This product is not weather resistant']},semantics(),[]),null,'negative claims are not presented as positives');
+assert.equal(weatherClaimFinding({...input,bullets:['This fabric is durable']},semantics(),[]),null,'a generic benefit does not create a weather issue');
+assert.equal(weatherClaimFinding(input,semantics(),[{status:'partial',question:'What weather conditions can the fabric handle?',issue:'Clarify the conditions.'}]),null,'avoid duplicating a buyer question');
+assert.equal(weatherClaimFinding(input,[{id:'situation',status:'partial',issue:'Clarify where the hammock can be used.'}],[]),null,'do not overwrite an existing concern');
+assert.equal(weatherClaimFinding(input,[{id:'situation',status:'not_applicable'}],[]),null,'do not override an inapplicable check');
