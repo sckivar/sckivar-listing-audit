@@ -1,5 +1,7 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 33;
+import {creativeScoreDeduction} from './creative-score.mjs';
+import {safeCreativeEvidence} from './creative-provenance.mjs';
+export const ANALYSIS_REVISION = 34;
 const knownStatuses=['evident','partial','opportunity','not_applicable','insufficient'];
 const relationshipIds=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 const norm = value => typeof value==='string' ? value.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase() : '';
@@ -23,11 +25,15 @@ export function hasCompletedAnalysis(analysis) {
   const classified=classifiedStatuses(analysis);
   const semEmpty=classified&&Object.values(sem).every(x=>!['partial','opportunity'].includes(x));
   const questionEmpty=classified&&qs.every(x=>!['partial','opportunity'].includes(x.status));
+  const textScore=analysis?.textScore;
+  const baseScore=Number.isInteger(textScore)?Math.round(textScore*0.8):null;
+  const scoredTextOnly=analysis?.scoreMethod==='preliminary-80-v1' && analysis.score===baseScore;
+  const scoredListing=analysis?.scoreMethod==='preliminary-listing-v2' && Number.isInteger(analysis.creativeDeduction) && analysis.creativeDeduction>0 && analysis.creativeDeduction<=16 && analysis.score===Math.max(0,baseScore-analysis.creativeDeduction);
   return Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=80&&
     Number.isInteger(analysis.textScore)&&analysis.textScore>=0&&analysis.textScore<=100&&
-    analysis.score===Math.round(analysis.textScore*0.8)&&
+    (scoredTextOnly||scoredListing)&&
     (analysis.textScore!==100||analysis.sourceTextComplete===true)&&
-    analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&analysis.scoreMethod==='preliminary-80-v1'&&
+    analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&
     validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
     (analysis.semantic.length>0||semEmpty)&&(analysis.questions.length>0||questionEmpty)&&
     (analysis.semantic.length>0||analysis.questions.length>0);
@@ -51,7 +57,16 @@ export function hasProvisionalReport(data) {
   for(const item of a.questions){const question=norm(item?.question);const status=qs.find(x=>norm(x.question)===question)?.status;if(!question||questions.has(question)||!['must','should'].includes(item.priority)||!['partial','opportunity'].includes(status)||!supported(item))return false;questions.add(question)}
   return true;
 }
-export const hasUsableReport = data => hasCompletedAnalysis(data?.analysis) || hasProvisionalReport(data);
+export const hasUsableReport = data => {
+  if (hasProvisionalReport(data)) return true;
+  if (!hasCompletedAnalysis(data?.analysis)) return false;
+  // Recompute from the source-validated observation instead of trusting a
+  // cached or model-provided deduction. Unknown or unverified facts never
+  // lower the score.
+  const deduction=creativeScoreDeduction(safeCreativeEvidence(data));
+  return deduction===0 ? data.analysis.scoreMethod==='preliminary-80-v1' :
+    data.analysis.scoreMethod==='preliminary-listing-v2' && data.analysis.creativeDeduction===deduction;
+};
 export const markProvisional = data => hasProvisionalReport(data)?{...data,analysis:{...data.analysis,provisional:true}}:data;
 export function compatibleReport(data, version) {
   const analysis=data?.analysis;

@@ -27,7 +27,7 @@ const listing={
     semantic:[{id:'capability',evidence:'Single application lasts all day',issue:'Clarify whether reapplication is needed during prolonged wet hikes.'}],semanticTotal:1,
     questions:[{question:'How should the cream be applied before an activity?',priority:'must',evidence:'Prevents blisters before they start',issue:'Clarify the application technique using verified guidance.'}],questionsTotal:1}
 };
-async function render(input){
+async function render(input,{expectInvalid=false}={}){
   const elements=Object.fromEntries(['run','asin','loading','message','report','first-name','lead-email','sample-creative-fallback'].map(id=>[id,new Element()]));
   elements.asin.value=input.asin;elements['first-name'].value='Test';elements['lead-email'].value='example@example.com';
   const requests=[], reveals=[];
@@ -37,10 +37,11 @@ async function render(input){
   runInNewContext(assessmentJs,context);assert.equal(typeof context.SckivarAssessment.assess,'function');
   runInNewContext(rendererJs,context);await elements.run.handler({stopImmediatePropagation(){},preventDefault(){}});
   const flatten=e=>[e.textContent,...e.children.flatMap(flatten)];
+  if(expectInvalid){assert.equal(elements.report.rendered,undefined);assert.match(elements.message.textContent,/could not be verified/);return '';}
   assert.ok(elements.report.rendered,`report should render: ${elements.message.textContent}`);
   assert.equal(requests.length,1,'only the simulated audit route is requested');
   assert.match(requests[0].url,/^\/api\/listing-readiness\?asin=/);
-  assert.deepEqual(reveals,[{score:68,maximum:100}]);
+  assert.deepEqual(reveals,[{score:input.analysis.score,maximum:100}]);
   return flatten(elements.report.rendered).join(' ');
 }
 let text=await render(listing);
@@ -55,4 +56,9 @@ text=await render({...listing,imageCount:7,imageCountComplete:true,aPlus:true,aP
 assert.match(text,/Premium A\+ Opportunity/);assert.doesNotMatch(text,/Missing Images|Brand Story Missing|Listing Video Missing|A\+ Content Missing/);
 text=await render({...listing,imageCount:7,imageCountComplete:true,aPlus:true,aPlusType:'premium',brandStory:true,videoCount:1,videoCountScope:'product_gallery'});
 assert.doesNotMatch(text,/Premium A\+ Opportunity|Premium A\+ Improvement|A\+ Content Missing|Listing Video Missing/,'premium presence is not an assessment of its quality');
+const revised={...listing,imageCount:4,imageCountComplete:true,aPlus:false,brandStory:true,videoCount:0,videoCountScope:'product_gallery',analysis:{...listing.analysis,analysisRevision:34,score:59,creativeDeduction:9,scoreMethod:'preliminary-listing-v2'}};
+text=await render(revised);
+assert.match(text,/59/);assert.match(text,/3 more images missing/);assert.match(text,/A\+ Content Missing/);assert.match(text,/Listing Video Missing/);
+await render({...revised,analysis:{...revised.analysis,creativeDeduction:8}},{expectInvalid:true});
+await render({...revised,imageCountComplete:false},{expectInvalid:true});
 console.log('Real assessment and renderer work together for cached evidence and creative edge cases; all I/O is simulated.');

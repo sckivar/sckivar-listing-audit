@@ -1,11 +1,12 @@
 import {ANALYSIS_REVISION, hasUsableReport, markProvisional} from './report-compat.mjs';
 import {Pending} from './fallback.mjs';
+import {safeCreativeEvidence} from './creative-provenance.mjs';
 
 // This path accepts only a previously captured fixture. It has no listing
 // provider adapters; repeated tests cannot dispatch a product search.
 export async function analyzeFixture({fixture,db,store,analyze,now=Date.now()}) {
   if (!fixture || !/^[A-Z0-9]{10}$/.test(fixture.asin||'') || !fixture.title || !Array.isArray(fixture.bullets)) throw Error('Invalid fixture');
-  const data={asin:fixture.asin,title:fixture.title,bullets:fixture.bullets,imageCount:fixture.image_count??null,aPlus:fixture.a_plus_present??null,brandStory:fixture.brand_story_present??null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,historicalSnapshot:true,provenance:{source:fixture.source,capturedOn:fixture.captured_on,sourcePostalCode:null}};
+  const data=safeCreativeEvidence({asin:fixture.asin,title:fixture.title,bullets:fixture.bullets,imageCount:fixture.image_count??null,aPlus:fixture.a_plus_present??null,brandStory:fixture.brand_story_present??null,videoCount:null,marketplace:'US',postalCode:null,textComplete:false,historicalSnapshot:true,provenance:{source:fixture.source,capturedOn:fixture.captured_on,sourcePostalCode:null}});
   const bytes=new TextEncoder().encode(JSON.stringify({data,fixtureAssessmentRevision:3}));
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   const read=async()=>{

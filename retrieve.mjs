@@ -74,15 +74,27 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, allowCreativeSupplement = false, allowNewCreativeSupplement = false, rainforestSupplementCap = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
+  const restrictedTest = !!testSourceBudget?.providerLimits;
+  const testSourceAllowed = !restrictedTest ||
+    (testSourceBudget.teamOnly === true && teamTest === true && asin === testSourceBudget.allowedAsin && period === testSourceBudget.month);
   let rainforestReserved=false, sourceReserved=false;
   const reserveSource = async (name, supplementCap=null) => {
     if(name==='rainforest' && rainforestReserved)return false;
     const providerPeriod = name === 'rainforest' ? 'lifetime' : period;
     const normalCap = Number(caps?.[name]) || 0;
-    const providerCap = supplementCap===null ? normalCap : Math.min(normalCap,Number.isSafeInteger(supplementCap)&&supplementCap>0?supplementCap:0);
+    let providerCap = supplementCap===null ? normalCap : Math.min(normalCap,Number.isSafeInteger(supplementCap)&&supplementCap>0?supplementCap:0);
     if (testSourceBudget !== null) {
       if (!testSourceBudget || typeof store.reserveTestSource !== 'function') return false;
-      const allowed=await store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
+      let floors={};
+      if (restrictedTest) {
+        const limit=testSourceBudget.providerLimits[name];
+        if (!testSourceAllowed || !limit || limit.period !== providerPeriod ||
+            !Number.isSafeInteger(limit.cap) || !Number.isSafeInteger(limit.floor) ||
+            !Number.isSafeInteger(testSourceBudget.floor)) return false;
+        providerCap=Math.min(providerCap,limit.cap);
+        floors={provider:limit.floor,test:testSourceBudget.floor};
+      }
+      const allowed=await store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap, floors); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
     }
     const allowed=await store.reserve(name, providerPeriod, providerCap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
   };
@@ -97,6 +109,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
   // work and for cached reports. A pending Bright Data job can be resumed
   // without new provider or audit quota, so it remains a viable path.
   if (!usableCache && !hasAssessableText(savedSource)) {
+    if (!testSourceAllowed) throw new Unavailable('Listing source is restricted during the approved test');
     const hasConfiguredSource = Number.isSafeInteger(Number(caps?.audit)) && Number(caps.audit) > 0 &&
       LISTING_ORDER.some(name => typeof adapters[name] === 'function' && Number.isSafeInteger(Number(caps?.[name])) && Number(caps[name]) > 0);
     const pending = !hasConfiguredSource && typeof adapters.brightdataResume === 'function' && typeof store.job === 'function'
@@ -130,7 +143,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     // promptly instead of reporting progress for two minutes; retain the lock
     // so a retry cannot consume another provider request.
     if (job?.state === 'uncertain') throw new Unavailable('Listing dispatch needs review');
-    if (job?.state === 'pending' && job.snapshot_id && adapters.brightdataResume) {
+    if (!restrictedTest && job?.state === 'pending' && job.snapshot_id && adapters.brightdataResume) {
       // Only retrieve an existing snapshot; this path never reserves or starts
       // another collection. Any error leaves the existing job in place.
       try {
