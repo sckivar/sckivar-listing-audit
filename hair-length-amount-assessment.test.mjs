@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {cloudflareBinding} from './analysis-providers.mjs';
+const ids=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
+const input={title:'Ovation Hair Cell Therapy Hair Growth & Scalp Treatment',bullets:[],description:'Directions: Use 2-3 times per week. Place a quarter to half dollar size amount (depending on hair length) of Cell Therapy in your palm. Massage into scalp and comb through to ends. Leave on for 3-5 minutes and rinse thoroughly.',textComplete:false};
+const response={semantic:ids.map(id=>({id,status:'insufficient'})),questions:Array.from({length:10},(_,i)=>({question:`Unassessed shopper question ${i}?`,status:'insufficient',priority:'should'}))};
+const run=x=>cloudflareBinding({run:async()=>({response:JSON.stringify(response)})})(x);
+const result=await run(input);
+assert.equal(result.questions.length,1);
+assert.match(result.questions[0].question,/hair length/);
+assert.match(result.questions[0].issue,/If it is not explained elsewhere/);
+assert.equal(result.score,null,'the derived conditional question does not fabricate a score');
+const answered=await run({...input,description:input.description+' For long hair, use the larger amount.'});
+assert.equal(answered.questions.length,0,'provided length guidance suppresses the suggestion');

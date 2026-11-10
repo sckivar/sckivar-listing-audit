@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {hairLengthAmountQuestion} from './hair-length-amount-question.mjs';
+const description='Place a quarter to half dollar size amount (depending on hair length) of Ovation Cell Therapy in your palm. Massage into scalp.';
+const listing={title:'Hair Cell Therapy',bullets:[],description};
+const finding=hairLengthAmountQuestion(listing);
+assert.equal(finding.question,'How much should I use for my hair length?');
+assert.match(finding.evidence,/quarter to half dollar size amount \(depending on hair length/);
+assert.match(finding.issue,/If it is not explained elsewhere/);
+assert.doesNotMatch(finding.issue,/use two|use one|guarantee/i);
+for(const text of ['For short hair use a quarter size amount; for long hair use a half dollar size amount.','Use a pea to dime-sized amount depending on your hair length. For shoulder-length hair, use a dime-sized amount.'])assert.equal(hairLengthAmountQuestion({...listing,description:text}),null,'length-specific guidance is not flagged');
+for(const text of ['Massage into hair.','Use a quarter sized amount depending on hair length.','Use a quarter to half dollar size amount. The brush has settings depending on hair length.','Do not use a quarter to half dollar size amount depending on hair length.'])assert.equal(hairLengthAmountQuestion({...listing,description:text}),null,'unrelated or negated text does not trigger a question');
+assert.equal(hairLengthAmountQuestion(listing,[],[{status:'partial',question:'How much should I apply for my hair length?',issue:'Clarify the amount.'}]),null,'do not duplicate an existing relevant finding');
+assert.equal(hairLengthAmountQuestion(listing,[{status:'evident',issue:'The application amount for hair length is described.'}],[]),null,'respect assessed evidence');

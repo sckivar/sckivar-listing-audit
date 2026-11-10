@@ -10,6 +10,7 @@ import {topicalUsageFinding} from './topical-usage-finding.mjs';
 import {unsupportedBroadCompatibility} from './broad-compatibility-evidence.mjs';
 import {benefitTimeframeFinding} from './benefit-timeframe-finding.mjs';
 import {consultationGuidanceAddresses} from './consultation-guidance-evidence.mjs';
+import {hairLengthAmountQuestion} from './hair-length-amount-question.mjs';
 import {creativeScoreDeduction} from './creative-score.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 const relationships=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
@@ -265,6 +266,8 @@ const check=(out,content,listing)=>{
   }
  }
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=concernKey(item)||item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
+ const derivedQuestion=hairLengthAmountQuestion(content,semantic,questions);
+ if(derivedQuestion)questions.push(derivedQuestion);
  if(weightConflict){const index=semantic.findIndex(x=>x.id==='specification'&&x.issue===weightConflict.issue);if(index>0)semantic.unshift(...semantic.splice(index,1));}
  // Exclude unknown and inapplicable checks. A score is withheld when too
  // little has been assessed; it is Sckivar's estimate, not Amazon's score.
