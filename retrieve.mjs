@@ -22,13 +22,13 @@ const hasAssessableText = data => {
 // fails, so a reload cannot dispatch a second Rainforest request. The source
 // reservation remains consumed even on timeout or unreadable output.
 const mayTryCreative=(data,now)=>!data.creativeSupplement || (data.creativeSupplement.status==='not_reserved' && Number.isSafeInteger(data.creativeSupplement.retryAfter) && data.creativeSupplement.retryAfter<=now);
-const supplementCreative = async (data, asin, adapters, reserveSource, now, needText=false) => {
+const supplementCreative = async (data, asin, adapters, reserveSource, now, needText=false, supplementCap=null) => {
   // A missing Brand Story flag alone must not trigger another lookup; when
   // A+ is unknown, a single supplement may also provide Brand Story for free.
   if ((!needText && data.aPlus != null) || !mayTryCreative(data,now) || typeof adapters.rainforest !== 'function') return data;
   let reserved = false;
   try {
-    reserved = await reserveSource('rainforest');
+    reserved = await reserveSource('rainforest',supplementCap);
     if (!reserved) return {...data, creativeSupplement:{provider:'rainforest',status:'not_reserved',retryAfter:now+24*60*60*1000}};
     const extra = await adapters.rainforest({asin,requireAsinMatch:true});
     if (!extra || extra.asin !== asin) throw new Unavailable('Supplement ASIN mismatch');
@@ -70,14 +70,15 @@ const supplementCached = async (data,asin,store,adapters,reserveSource,now) => {
 
 // All caps are supplied by configuration and default to zero. A request that
 // might have reached a provider consumes a reservation even if it fails.
-export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, allowCreativeSupplement = false, now = Date.now()}) {
+export async function retrieveListing({request, asin, store, adapters, caps, ipSecret, teamTest = false, enforceEmailLimit = false, enforceVisitorLimit = true, testSourceBudget = null, allowCreativeSupplement = false, allowNewCreativeSupplement = false, rainforestSupplementCap = null, now = Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('Invalid ASIN');
   const period = new Date(now).toISOString().slice(0,7);
   let rainforestReserved=false, sourceReserved=false;
-  const reserveSource = async name => {
+  const reserveSource = async (name, supplementCap=null) => {
     if(name==='rainforest' && rainforestReserved)return false;
     const providerPeriod = name === 'rainforest' ? 'lifetime' : period;
-    const providerCap = Number(caps?.[name]) || 0;
+    const normalCap = Number(caps?.[name]) || 0;
+    const providerCap = supplementCap===null ? normalCap : Math.min(normalCap,Number.isSafeInteger(supplementCap)&&supplementCap>0?supplementCap:0);
     if (testSourceBudget !== null) {
       if (!testSourceBudget || typeof store.reserveTestSource !== 'function') return false;
       const allowed=await store.reserveTestSource(name, providerPeriod, providerCap, testSourceBudget.key, testSourceBudget.cap); if(allowed){sourceReserved=true;if(name==='rainforest')rainforestReserved=true;} return allowed;
@@ -166,7 +167,7 @@ export async function retrieveListing({request, asin, store, adapters, caps, ipS
     providerCompleted = true;
     result.value.listingCapturedAt = now;
     result.value.listingSource = result.provider;
-    if (allowCreativeSupplement && result.provider === 'serpapi') result.value = await supplementCreative(result.value,asin,adapters,reserveSource,now);
+    if ((allowCreativeSupplement || allowNewCreativeSupplement) && result.provider === 'serpapi') result.value = await supplementCreative(result.value,asin,adapters,reserveSource,now,false,allowNewCreativeSupplement?rainforestSupplementCap:null);
     await store.saveCache(asin, result.value, now + 24 * 60 * 60 * 1000);
     await store.finishJob(asin);
     return {source:result.provider, data:result.value};

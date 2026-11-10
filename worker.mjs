@@ -4,7 +4,7 @@ import sample from './sample.mjs';
 import {AuditStore} from './store.mjs';
 import {retrieveListing} from './retrieve.mjs';
 import {serpApi, brightData, brightDataResult, rainforest} from './listing-providers.mjs';
-import {gemini, openRouter, cloudflareAI, cloudflareBinding} from './analysis-providers.mjs';
+import {gemini, openRouter, cloudflareAI, cloudflareBinding, cloudflarePreviewModel} from './analysis-providers.mjs';
 import {firstAvailable, AI_ORDER, Pending} from './fallback.mjs';
 import {claimListingForIp} from './visitor-limit.mjs';
 import {submitDetailedAudit} from './audit-submission.mjs';
@@ -25,7 +25,7 @@ import {analyzeFixture} from './fixture-report.mjs';
 import {analyzeCachedPreview} from './cached-preview.mjs';
 
 async function analyzeListing(env, store, data) {
-  const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
+  const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
   const period=new Date().toISOString().slice(0,7);
   const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
   const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
@@ -191,7 +191,11 @@ export default {
       if (env.SERPAPI_KEY) adapters.serpapi=serpApi(env.SERPAPI_KEY);
       if (env.BRIGHTDATA_KEY) { adapters.brightdata=brightData(env.BRIGHTDATA_KEY); adapters.brightdataResume=brightDataResult(env.BRIGHTDATA_KEY); }
       if (env.RAINFOREST_KEY) adapters.rainforest=rainforest(env.RAINFOREST_KEY);
-      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env)});
+      // Only a new SerpApi capture may use a single Rainforest supplement.
+      // A finite lifetime limit is mandatory even when the source account is
+      // configured for native allowance; cached ASINs never take this path.
+      const rainforestSupplementCap=Number(env.RAINFOREST_LIFETIME_CAP);
+      const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env),allowNewCreativeSupplement:true,rainforestSupplementCap});
       result.data=safeCreativeEvidence(result.data);
       if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
