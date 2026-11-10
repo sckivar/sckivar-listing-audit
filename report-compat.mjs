@@ -1,5 +1,5 @@
 // Increment when the server assessment rules change without changing the// report's client-side shape. Existing source facts remain reusable.
-export const ANALYSIS_REVISION = 26;
+export const ANALYSIS_REVISION = 27;
 // Validate score coverage before returning a customer report.
 export const validCoverage = coverage => {
   if(!coverage || typeof coverage!=='object') return false;

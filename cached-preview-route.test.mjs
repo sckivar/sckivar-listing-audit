@@ -7,7 +7,7 @@ import sample from './sample.mjs';
 const sql=new DatabaseSync(':memory:');
 for(const name of ['schema.sql','fixture-report-schema.sql'])sql.exec(await readFile(new URL('./'+name,import.meta.url),'utf8'));
 const db={prepare(query){let args=[];return{bind(...v){args=v;return this},async first(){return sql.prepare(query).get(...args)??null},async run(){return sql.prepare(query).run(...args)},async all(){return{results:sql.prepare(query).all(...args)}}}}};
-const asin='B003B10DIY', original={asin,title:sample.title,bullets:sample.bullets,marketplace:'US',postalCode:null,listingCapturedAt:Date.now()-1000,listingSource:'serpapi'};
+const asin='B003B10DIY', original={asin,title:sample.title,bullets:sample.bullets,marketplace:'US',postalCode:null,listingSource:'serpapi',textComplete:true,aPlus:true,brandStory:false,creativeSupplement:{provider:'rainforest',status:'completed',aPlus:true,brandStory:false}};
 sql.prepare("INSERT INTO listing_cache(asin,marketplace,postal_code,payload,expires_at) VALUES(?,'US','10001',?,?)").run(asin,JSON.stringify(original),Date.now()-1);
 const issuer='https://team.cloudflareaccess.com',audience='audit-app';
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
@@ -24,7 +24,7 @@ const originalFetch=globalThis.fetch;globalThis.fetch=async url=>{network++;asse
 try{
  assert.equal((await worker.fetch(request('/team/test-saved-listing?asin='+asin,false),env)).status,401);
  assert.equal((await worker.fetch(request('/team/test-saved-listing?asin=bad'),env)).status,400);
- const first=await worker.fetch(request('/team/test-saved-listing?asin='+asin),env);assert.equal(first.status,200);const data=await first.json();assert.equal(data.data.asin,asin);assert.equal(data.data.historicalSnapshot,true);
+ const first=await worker.fetch(request('/team/test-saved-listing?asin='+asin),env);assert.equal(first.status,200);const data=await first.json();assert.equal(data.data.asin,asin);assert.equal(data.data.historicalSnapshot,true);assert.equal(data.data.listingCapturedAt,null);assert.equal(data.data.provenance.capturedOn,null,'never invent the legacy capture date');assert.equal(data.data.textComplete,false,'legacy data is not a complete live listing');assert.equal(data.data.aPlus,null,'unverified legacy creative data is unknown');assert.equal(data.data.brandStory,null,'unverified legacy creative data is unknown');
  const again=await worker.fetch(request('/team/test-saved-listing?asin='+asin),env);assert.equal(again.status,200);assert.equal(aiCalls,1);
  const status=await (await worker.fetch(request('/team/test-saved-status?asin='+asin),env)).json();assert.equal(status.status,'SUCCESS');
  assert.equal(sql.prepare('SELECT payload FROM listing_cache WHERE asin=?').get(asin).payload,JSON.stringify(original));

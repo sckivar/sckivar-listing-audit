@@ -7,12 +7,26 @@ import {Pending} from './fallback.mjs';
 // table, leaving the production listing cache and customer reports untouched.
 export async function analyzeCachedPreview({asin,db,store,analyze,now=Date.now()}) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw Error('Invalid ASIN');
-  const source=safeCreativeEvidence(await store.cachedSource(asin,now));
+  let stored=await store.cachedSource(asin,now);
+  if (!stored) {
+    // Legacy rows can predate capture timestamps. Read them only for this
+    // protected diagnostic; the public retrieval path still enforces expiry.
+    // Do not use this fallback to bypass the age limit on a dated snapshot.
+    const row=await db.prepare("SELECT payload FROM listing_cache WHERE asin=? AND marketplace='US' AND postal_code='10001'").bind(asin).first();
+    try {
+      const value=JSON.parse(row?.payload||'null');
+      if (value && typeof value==='object' && !Array.isArray(value) && value.listingCapturedAt == null) {
+        const {analysis,...source}=value;
+        stored={...source,listingCapturedAt:null,textComplete:false};
+      }
+    } catch { /* Invalid cached data is unavailable. */ }
+  }
+  const source=safeCreativeEvidence(stored);
   if (!source || source.asin!==asin || source.marketplace!=='US' || typeof source.title!=='string' || !source.title.trim()) throw Error('Saved source unavailable');
   const fields=['asin','title','brand','bullets','description','supplementText','imageCount','imageCountComplete','imageUrls','aPlus','brandStory','videoCount','videoCountScope','aPlusType','aPlusModules','aPlusModulesComplete','creativeSupplement','listingCapturedAt','listingSource','marketplace','postalCode','textComplete'];
   const data=Object.fromEntries(fields.filter(key=>source[key]!==undefined).map(key=>[key,source[key]]));
   data.historicalSnapshot=true;
-  data.provenance={source:source.listingSource||'saved listing',capturedOn:new Date(source.listingCapturedAt).toISOString().slice(0,10),sourcePostalCode:source.postalCode??null};
+  data.provenance={source:source.listingSource||'saved listing',capturedOn:Number.isSafeInteger(source.listingCapturedAt)?new Date(source.listingCapturedAt).toISOString().slice(0,10):null,sourcePostalCode:source.postalCode??null};
   const bytes=new TextEncoder().encode(JSON.stringify({data,cacheAssessmentRevision:1}));
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   const key='cache:'+asin;

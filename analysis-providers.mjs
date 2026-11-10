@@ -1,6 +1,7 @@
 import {Unavailable} from './fallback.mjs';
 import {scopedScore} from './scoped-score.mjs';
 import {ANALYSIS_REVISION} from './report-compat.mjs';
+import {samePackageWeightConcern} from './duplicated-weight-concern.mjs';
 const relationships=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
 // Net-contents evidence must be labeled; generic item or shipping weight is
 // not proof of the contents' net weight. Preserve per-pack ambiguity.
@@ -213,6 +214,25 @@ const check=(out,content)=>{
   const candidate=gaps.find(q=>concernKey(q)==='duration'&&/\b(?:lasts?|lasting|long[- ]lasting|continuous|wear|hours?|minutes?|all[- ]day|all[- ]night|overnight)\b/i.test(q.evidence||'')&&gaps.some(other=>other!==q&&concernKey(other)!=='duration'&&other.issue!==q.issue));
   if(target&&candidate){target.status='partial';target.evidence=candidate.evidence;target.issue=candidate.issue;derivedSemantic=1;}
  }
+ // Only suggest a reference for an explicit percentage comparison. Keep the
+ // check local to the claim: another bullet may compare a different benefit.
+ const capturedFields=[content.title,...content.bullets,content.description].filter(x=>typeof x==='string');
+ const comparisonReference=/\b(?:than|versus|vs\.?|relative\s+to|compared?\s+(?:with|to|against)|comparison\s+(?:with|to|against)|against|as\s+opposed\s+to|in\s+contrast\s+(?:to|with))\b/i;
+ const comparisonConcern=entry=>/\b(?:compar(?:e|ed|ison|ative)|baseline|benchmark|relative\s+to)\b/i.test([entry?.issue,entry?.question].filter(Boolean).join(' '));
+ const differentiation=out.semantic.find(x=>x.id==='differentiation');
+ const existingGaps=[...out.semantic,...out.questions].filter(x=>['opportunity','partial'].includes(x.status));
+ if(differentiation&&['evident','insufficient'].includes(differentiation.status)&&!existingGaps.some(comparisonConcern)&&out.semantic.filter(x=>['opportunity','partial'].includes(x.status)).length<3){
+  const explicitReferenceStart=/^\s*(?:\(?\s*)?(?:compared?\s+(?:with|to|against)|relative\s+to|versus|vs\.?|in\s+comparison\s+(?:with|to)|against)\b/i;
+  const segments=capturedFields.flatMap(field=>field.split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean));
+  for(let index=0;index<segments.length;index++){
+   const field=segments[index];
+   const match=field.match(/\b\d+(?:\.\d+)?\s*(?:%|percent)\s+(?:less|fewer|lower|more|higher)\s+[^.!?;\n]{3,100}/i);
+   if(!match||comparisonReference.test(field)||explicitReferenceStart.test(segments[index+1]||'')||explicitReferenceStart.test(segments[index-1]||''))continue;
+   if(/\b(?:no|not|never|isn['’]t|wasn['’]t)\b/i.test(field.slice(Math.max(0,match.index-40),match.index)))continue;
+   const evidence=match?.[0].split(/\s+(?:and|or|but)\b/i)[0].trim();
+   if(evidence&&evidence.length>=18){differentiation.status='partial';differentiation.evidence=evidence;differentiation.issue='If this is not already clear elsewhere on the page, explain what the percentage is compared with. A clear reference helps shoppers understand the claim.';derivedSemantic++;break;}
+  }
+ }
  const complementary=out.semantic.find(x=>x.id==='complementary'); if(complementary && ['opportunity','partial'].includes(complementary.status) && /\b(stor(?:age|e|ing)|shelf[ -]?life|freshness)\b/i.test(complementary.issue)) complementary.status='insufficient'; const uniqueIssues=items=>{const seen=new Set();return items.filter(item=>{const key=concernKey(item)||item.issue.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key||seen.has(key))return false;seen.add(key);return true})}; const semantic=uniqueIssues(out.semantic.filter(x=>['opportunity','partial'].includes(x.status))),questions=uniqueIssues(out.questions.filter(x=>['opportunity','partial'].includes(x.status)).sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
  // Exclude unknown and inapplicable checks. A score is withheld when too
  // little has been assessed; it is Sckivar's estimate, not Amazon's score.
@@ -242,7 +262,7 @@ const check=(out,content)=>{
  };
  const sameDimensions=(a,b)=>{const key=concernKey(a);return key?.startsWith('dimensions:')&&key===concernKey(b)};
  const mentionsWeight=x=>/\b(?:net\s*(?:weight|wt)|(?:product|contents)\s+weight|weight\s+of\s+(?:(?:the|this)\s+)?(?:product|contents))\b/i.test([x.issue,x.question].join(' '));
- const conflicts=(s,q)=>issueKey(s)===issueKey(q)||sameDimensions(s,q)||sameConcernAndEvidence(s,q)||(q.priority==='must'&&mentionsWeight(s)&&mentionsWeight(q)&&sameEvidence(s,q));
+ const conflicts=(s,q)=>issueKey(s)===issueKey(q)||sameDimensions(s,q)||sameConcernAndEvidence(s,q)||samePackageWeightConcern(s,q)||(q.priority==='must'&&mentionsWeight(s)&&mentionsWeight(q)&&sameEvidence(s,q));
  // Try all at-most-three semantic selections (at most 11 source entries),
  // then fill with the earliest non-conflicting questions. This preserves a
  // rare semantic finding when other real questions can replace a duplicate.
@@ -267,7 +287,7 @@ const check=(out,content)=>{
  const visibleSemantic=semantic.filter(s=>!visibleQuestions.some(q=>conflicts(s,q)));
  const distinctQuestions=questions.filter(q=>!visibleSemantic.slice(0,3).some(s=>conflicts(s,q)));
  const assessed=a=>a.filter(x=>['evident','partial','opportunity'].includes(x.status));
- const seenScoreIssues=new Set(),seenScoreEntries=[];const uniqueAssessed=entries=>assessed(entries).filter(entry=>{if(entry.status==='evident')return true;const key=issueKey(entry);if(seenScoreIssues.has(key)||seenScoreEntries.some(prior=>sameConcernAndEvidence(entry,prior)))return false;seenScoreIssues.add(key);seenScoreEntries.push(entry);return true;});
+ const seenScoreIssues=new Set(),seenScoreEntries=[];const uniqueAssessed=entries=>assessed(entries).filter(entry=>{if(entry.status==='evident')return true;const key=issueKey(entry);if(seenScoreIssues.has(key)||seenScoreEntries.some(prior=>sameConcernAndEvidence(entry,prior)||(Boolean(entry.question)!==Boolean(prior.question)&&samePackageWeightConcern(entry,prior))))return false;seenScoreIssues.add(key);seenScoreEntries.push(entry);return true;});
  const qc=uniqueAssessed([...out.questions].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1))),sc=uniqueAssessed(out.semantic);
  const retained=new Set([...sc,...qc]);
  const forScore=entries=>entries.map(entry=>['evident','partial','opportunity'].includes(entry.status)&&!retained.has(entry)?{...entry,status:'insufficient'}:entry);
