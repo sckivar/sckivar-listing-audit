@@ -8,6 +8,7 @@ import {itemWeightConflict} from './item-weight-conflict.mjs';
 import {weatherClaimFinding} from './weather-claim-finding.mjs';
 import {topicalUsageFinding} from './topical-usage-finding.mjs';
 import {unsupportedBroadCompatibility} from './broad-compatibility-evidence.mjs';
+import {benefitTimeframeFinding} from './benefit-timeframe-finding.mjs';
 import {creativeScoreDeduction} from './creative-score.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 const relationships=['function','audience','situation','product_type','problem','capability','location','timing','complementary','specification','differentiation'];
@@ -235,6 +236,8 @@ const check=(out,content,listing)=>{
  if(weather){Object.assign(weather.target,{status:'partial',evidence:weather.evidence,issue:weather.issue});derivedSemantic++;}
  const topicalUsage=topicalUsageFinding(content,out.semantic,out.questions);
  if(topicalUsage){Object.assign(topicalUsage.target,{status:'partial',evidence:topicalUsage.evidence,issue:topicalUsage.issue});derivedSemantic++;}
+ const benefitTimeframe=benefitTimeframeFinding(content,out.semantic,out.questions);
+ if(benefitTimeframe){Object.assign(benefitTimeframe.target,{status:'partial',evidence:benefitTimeframe.evidence,issue:benefitTimeframe.issue});derivedSemantic++;}
  if(!out.semantic.some(x=>['opportunity','partial'].includes(x.status))){
   const target=out.semantic.find(x=>x.id==='timing'&&x.status==='evident');
   const gaps=out.questions.filter(q=>['opportunity','partial'].includes(q.status));
