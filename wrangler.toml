@@ -33,7 +33,7 @@ PREVIEW_DISABLED = "true"
 PREVIEW_SAVED_TEST = "true"
 ACCESS_ISSUER = "https://sckivar.cloudflareaccess.com"
 ACCESS_AUDIENCE = "6df971922cfecb1a6a5d3e0e845d58d846883ab365789e52a966364582cd2011"
-OPENAI_MONTHLY_CAP = "1"
+OPENAI_MONTHLY_CAP = "0"
 
 [previews.ai]
 binding = "AI"

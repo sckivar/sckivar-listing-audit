@@ -7,7 +7,7 @@ const probe = item => brightData('test', async()=>Response.json([{asin,title:'Ex
 let item = await probe({is_aplus_premium:true, plus_content:true, video_count:0});
 assert.equal(item.aPlusType,'premium');
 let visual = globalThis.SckivarAssessment.assess(item);
-assert.match(visual.visual.aPlus,/Premium A\+/);
+assert.equal(visual.visual.aPlus,null,'Premium status alone does not establish a creative gap');
 assert.equal(visual.visual.video,null,'generic video count cannot establish gallery omission');
 assert.equal(visual.videoEvidence,null);
 item=await probe({is_aplus_premium:true,plus_content:false});
@@ -35,7 +35,7 @@ visual=globalThis.SckivarAssessment.assess({aPlus:true,aPlusType:'basic',aPlusMo
 assert.equal(visual.aPlusType,'unknown','contradictory module and declared type are unknown');
 const view=readFileSync(new URL('./public/listing-readiness-live.js',import.meta.url),'utf8');
 assert.match(view,/A\+ Content Opportunity/);
-assert.doesNotMatch(view,/A\+ Content Missing/);
+assert.match(view,/aPlus:input\.aPlus===false\?'A\+ Content Missing'/,'missing label requires an explicit absence');
 visual=globalThis.SckivarAssessment.assess({imageCount:4,imageCountComplete:false});
 assert.match(visual.visual.images,/4 product images were found in the available listing data/);
 assert.doesNotMatch(visual.visual.images,/missing/i);
@@ -53,6 +53,6 @@ assert.equal(visual.visual.video,null,'HikeGoo unknown video does not become a f
 assert.equal(visual.visual.aPlus,null,'unknown A+ does not become a false opportunity');
 assert.equal(visual.visual.brandStory,null,'unknown Brand Story does not become a false opportunity');
 visual=globalThis.SckivarAssessment.assess({aPlus:true});
-assert.match(visual.visual.aPlus,/benefit-led visuals and modules could/i,'unclassified A+ offers a conditional improvement without claiming subtype');
+assert.equal(visual.visual.aPlus,null,'unclassified A+ presence does not establish a creative gap');
 visual=globalThis.SckivarAssessment.assess({brandStory:false});
 assert.match(visual.visual.brandStory,/missing/i,'confirmed Brand Story absence is shown');

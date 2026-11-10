@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {openAI} from './analysis-providers.mjs';
 import {AI_ORDER, Unavailable, firstAvailable} from './fallback.mjs';
 
-assert.deepEqual(AI_ORDER.slice(0,3),['openai','gemini','openrouter']);
+assert.deepEqual(AI_ORDER,['gemini','openrouter','cloudflare']);
 let called=0;
 const adapter=openAI('test-key',async (url,opts)=>{
  called++;
@@ -19,7 +19,9 @@ await assert.rejects(()=>adapter({title:'Example listing',bullets:[],email:'pers
 assert.equal(called,1);
 const badJson=openAI('test-key',async()=>new Response(JSON.stringify({choices:[{message:{content:'{'}}]}),{status:200}));
 await assert.rejects(()=>badJson({title:'Example listing',bullets:[]}),{name:'Error',message:'BAD_JSON'});
-const result=await firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable()},gemini:async()=>({score:60,semantic:[],questions:[]})},{},async()=>true,{hedgeMs:1000});
+let disabledCalls=0;
+const result=await firstAvailable(AI_ORDER,{openai:async()=>{disabledCalls++;throw new Error('OpenAI must not run')},gemini:async()=>({score:60,semantic:[],questions:[]})},{},async()=>true,{hedgeMs:1000});
 assert.equal(result.provider,'gemini');
-await assert.rejects(()=>firstAvailable(AI_ORDER,{openai:async()=>{throw new Unavailable('INVALID_ANALYSIS')}},{},async()=>true),{message:'INVALID_ANALYSIS'});
-console.log('OpenAI adapter rejects invalid reports and falls back to Gemini.');
+await assert.rejects(()=>firstAvailable(AI_ORDER,{openai:async()=>{disabledCalls++;throw new Error('OpenAI must not run')}},{},async()=>true),Unavailable);
+assert.equal(disabledCalls,0,'OpenAI remains unused even if an old adapter is present');
+console.log('OpenAI is excluded from the active provider order.');
