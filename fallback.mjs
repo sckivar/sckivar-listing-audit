@@ -8,7 +8,6 @@ export class FailedSnapshot extends Unavailable {}
 export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000}={}) {
   let bestPartial=null, bestScored=null, lastAiFailure=null, stopped=false;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
-  const collectedSemantic = new Map(), collectedQuestions = new Map();
   // Product sources remain strictly sequential: hedging only applies to AI.
   const invoke = async name => {
     if (!adapters[name]) return {skipped:true};
@@ -83,11 +82,6 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
           derivedSemantic:count(diagnostics?.findings?.derivedSemantic,1),semanticAccepted:count(diagnostics?.findings?.semanticAccepted,11),semanticAfterDedup:count(diagnostics?.findings?.semanticAfterDedup,11),
           questionsAccepted:count(diagnostics?.findings?.questionsAccepted,10),questionsAfterDedup:count(diagnostics?.findings?.questionsAfterDedup,10)
         }));
-        for (const item of value.semantic || []) if (item?.id && !collectedSemantic.has(item.id)) collectedSemantic.set(item.id,item);
-        for (const item of value.questions || []) {
-          const key=String(item?.question || '').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-          if (key && !collectedQuestions.has(key)) collectedQuestions.set(key,item);
-        }
         const semanticCount=Math.min(3,value.semantic?.length||0), questionCount=Math.min(3,value.questions?.length||0);
         const validScore=Number.isInteger(value.score)&&value.score>=0&&value.score<=100;
         if(validScore && semanticCount===3 && questionCount===3) return {provider:name,value:limitFindings(value)};
@@ -123,18 +117,9 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
     return {provider:bestScored.provider,value:limitFindings({...base,supplementalSuggestions:false})};
   }
   if (bestPartial) {
-    const dedupeIssues=items=>{const seen=new Set();return items.filter(item=>{const key=String(item.issue||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();if(!key)return true;if(seen.has(key))return false;seen.add(key);return true})};
-    const semantic=dedupeIssues([...collectedSemantic.values()]), questions=dedupeIssues([...collectedQuestions.values()].sort((a,b)=>(a.priority==='must'?0:1)-(b.priority==='must'?0:1)));
-    // A score belongs to one model's complete assessment. Combining extra
-    // findings from other models changes the displayed evidence, so that
-    // model's score cannot represent the combined report.
-    const combined=semantic.length!==(bestPartial.value.semantic?.length||0)||questions.length!==(bestPartial.value.questions?.length||0)||semantic.some(item=>!bestPartial.value.semantic?.includes(item))||questions.some(item=>!bestPartial.value.questions?.includes(item));
-    // A single provider may have assessed more findings than it returned for
-    // display. Preserve its verified total; mixed-provider totals are only
-    // the distinct findings actually available for the merge.
-    const semanticTotal=!combined&&Number.isInteger(bestPartial.value.semanticTotal)?bestPartial.value.semanticTotal:semantic.length;
-    const questionsTotal=!combined&&Number.isInteger(bestPartial.value.questionsTotal)?bestPartial.value.questionsTotal:questions.length;
-    return {provider:bestPartial.provider,value:{...bestPartial.value,score:combined?null:bestPartial.value.score,semantic:semantic.slice(0,3),semanticTotal,questions:questions.slice(0,3),questionsTotal}};
+    // Keep findings and classification from the same model, including for an
+    // unscored report. Different models can make conflicting assessments.
+    return {provider:bestPartial.provider,value:limitFindings({...bestPartial.value,score:null,supplementalSuggestions:false})};
   }
   throw new Unavailable(order === AI_ORDER && lastAiFailure ? lastAiFailure : 'No configured source is available.');
 }

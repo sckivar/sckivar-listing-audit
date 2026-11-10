@@ -1,4 +1,4 @@
-import {ANALYSIS_REVISION,hasCompletedAnalysis} from './report-compat.mjs';
+import {ANALYSIS_REVISION,hasUsableReport,markProvisional} from './report-compat.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
 import {Pending} from './fallback.mjs';
 
@@ -30,16 +30,16 @@ export async function analyzeCachedPreview({asin,db,store,analyze,now=Date.now()
   const bytes=new TextEncoder().encode(JSON.stringify({data,cacheAssessmentRevision:1}));
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   const key='cache:'+asin;
-  const read=async()=>{const row=await db.prepare('SELECT payload FROM fixture_reports WHERE asin=? AND source_hash=? AND analysis_revision=?').bind(key,hash,ANALYSIS_REVISION).first();try{const payload=JSON.parse(row?.payload||'null');return hasCompletedAnalysis(payload?.analysis)?payload:null}catch{return null}};
+  const read=async()=>{const row=await db.prepare('SELECT payload FROM fixture_reports WHERE asin=? AND source_hash=? AND analysis_revision=?').bind(key,hash,ANALYSIS_REVISION).first();try{const payload=JSON.parse(row?.payload||'null');return hasUsableReport(payload)?markProvisional(payload):null}catch{return null}};
   let report=await read(); if(report)return report;
   const job='fixture-analysis:'+asin, lease=await store.beginAnalysisJob(job,now);
   if(!lease)throw new Pending('Analysis is already in progress');
   try {
     report=await read();if(report)return report;
     const analysis=await analyze(data);
-    if(!hasCompletedAnalysis(analysis))throw Error('Analysis could not be scored');
     report={...data,analysis};
+    if(!hasUsableReport(report))throw Error('Analysis could not be scored');
     await db.prepare('INSERT INTO fixture_reports (asin,source_hash,analysis_revision,payload,created_at) VALUES (?,?,?,?,?) ON CONFLICT(asin,source_hash,analysis_revision) DO NOTHING').bind(key,hash,ANALYSIS_REVISION,JSON.stringify(report),now).run();
-    return await read()||report;
+    return await read()||markProvisional(report);
   } finally {await store.finishAnalysisJob(job,lease)}
 }

@@ -16,7 +16,7 @@ import {outboundAuditList} from './audit-outbound-list.mjs';
 import {deliverAuditAlert} from './audit-alert-delivery.mjs';
 import {issueLeadInvite} from './invite-issuer.mjs';
 import {verifyAccessAssertion} from './access-verifier.mjs';
-import {hasCompletedAnalysis,compatibleResponse} from './report-compat.mjs';
+import {hasUsableReport,compatibleResponse} from './report-compat.mjs';
 import {sourceTestBudget} from './source-test-budget.mjs';
 import {providerAllowance} from './provider-allowance.mjs';
 import {safeCreativeEvidence} from './creative-provenance.mjs';
@@ -197,16 +197,16 @@ export default {
       const rainforestSupplementCap=Number(env.RAINFOREST_LIFETIME_CAP);
       const result = await retrieveListing({request,asin,store,adapters,caps,ipSecret:env.AUDIT_IP_SECRET,teamTest,enforceEmailLimit:env.AUDIT_EMAIL_LIMIT_ENABLED==='true',enforceVisitorLimit:env.AUDIT_VISITOR_LIMIT_ENABLED!=='false',testSourceBudget:sourceTestBudget(env),allowNewCreativeSupplement:true,rainforestSupplementCap});
       result.data=safeCreativeEvidence(result.data);
-      if (hasCompletedAnalysis(result.data.analysis)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
+      if (hasUsableReport(result.data)) return compatibleResponse(result.data,request.headers.get('x-audit-report-version'),headers);
       const analysisJob='analysis:'+asin;
       const analysisLease=await store.beginAnalysisJob(analysisJob);
       if (!analysisLease) throw new Pending('Analysis is already in progress');
       const work=(async()=>{try {
       const cachedAfterLock=safeCreativeEvidence(await store.cached(asin));
-      if (hasCompletedAnalysis(cachedAfterLock?.analysis)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
+      if (hasUsableReport(cachedAfterLock)) return compatibleResponse(cachedAfterLock,request.headers.get('x-audit-report-version'),headers);
       const analysis=await analyzeListing(env,store,result.data);
       const full={...result.data,analysis};
-      if (!hasCompletedAnalysis(full.analysis)) throw new Error('Analysis could not be scored');
+      if (!hasUsableReport(full)) throw new Error('Analysis could not be scored');
       // Re-analysis may reuse older source facts. Never extend their lifetime
       // beyond 30 days from the original provider capture.
       if (!Number.isSafeInteger(full.listingCapturedAt)) throw new Error('Listing capture time unavailable');
