@@ -24,6 +24,7 @@ import {retryAuditRequests} from './audit-retry.mjs';
 import {analyzeFixture} from './fixture-report.mjs';
 import {analyzeCachedPreview} from './cached-preview.mjs';
 import {previewSavedGallery, SAVED_GALLERY_HOST} from './preview-saved-gallery.mjs';
+import {previewSavedQwen,QWEN_ASIN} from './preview-saved-qwen.mjs';
 
 async function analyzeListing(env, store, data) {
   const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
@@ -49,9 +50,19 @@ export default {
     // Cloudflare Access-protected saved-fixture diagnostics below. Those
     // routes never invoke listing providers or Apollo.
     const isGalleryDiagnostic=env.PREVIEW_DISABLED==='true' && env.PREVIEW_GALLERY_TEST==='true' && url.hostname===SAVED_GALLERY_HOST && url.pathname==='/team/test-saved-gallery';
-    const isSavedDiagnostic=(env.PREVIEW_SAVED_TEST==='true' && (url.pathname==='/team/test-saved-listing'||url.pathname==='/team/test-saved-status')) || isGalleryDiagnostic;
+    const isQwenDiagnostic=env.PREVIEW_DISABLED==='true' && env.PREVIEW_QWEN_TEST==='true' && env.PREVIEW_QWEN_FREE_PLAN_VERIFIED==='true' && url.hostname===SAVED_GALLERY_HOST && url.pathname==='/team/test-saved-qwen';
+    const isSavedDiagnostic=(env.PREVIEW_SAVED_TEST==='true' && (url.pathname==='/team/test-saved-listing'||url.pathname==='/team/test-saved-status')) || isGalleryDiagnostic || isQwenDiagnostic;
     if (env.PREVIEW_DISABLED === 'true' && !isSavedDiagnostic) return new Response('Not found', {status:404, headers:{'cache-control':'no-store'}});
     const headers = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+    if(url.pathname==='/team/test-saved-qwen') {
+      if(!isQwenDiagnostic||request.method!=='GET')return new Response('Not found',{status:404,headers});
+      if(!await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE}))return new Response('Team access required.',{status:401,headers});
+      const asin=(url.searchParams.get('asin')||'').trim().toUpperCase();
+      if(asin!==QWEN_ASIN||url.searchParams.get('image')!=='3')return Response.json({error:'Saved image unavailable.'},{status:400,headers});
+      if(!env.AUDIT_DB||!env.AI)return Response.json({error:'Image inspection unavailable.'},{status:503,headers});
+      try {const result=await previewSavedQwen({asin,db:env.AUDIT_DB,store:new AuditStore(env.AUDIT_DB),binding:env.AI,cloudflareCap:env.CF_AI_MONTHLY_CAP});return Response.json(result,{headers})}
+      catch(error){if(error instanceof Pending)return Response.json({error:'Image inspection in progress.'},{status:202,headers});return Response.json({error:'Image inspection unavailable.'},{status:503,headers})}
+    }
     if (url.pathname==='/team/test-saved-gallery') {
       if (!isGalleryDiagnostic || request.method!=='GET') return new Response('Not found', {status:404,headers});
       const authorized=await verifyAccessAssertion(request.headers.get('Cf-Access-Jwt-Assertion'),{issuer:env.ACCESS_ISSUER,audience:env.ACCESS_AUDIENCE});
