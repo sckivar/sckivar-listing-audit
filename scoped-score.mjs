@@ -31,12 +31,13 @@ function independentAnchors(entries,sources) {
   return new Set(candidates.map((_,i)=>find(i))).size;
 }
 // Score the assessed text when both sections cover at least half of their
-// applicable checks and have three independent anchors. This adapts to
+// applicable checks, at least seven semantic checks, and three independent
+// anchors per section. This adapts to
 // product relevance instead of requiring a fixed number of excerpts per ASIN.
 // Unknown checks are excluded from both earned and possible points.
 export function sufficientScoreCoverage(basis) {
  const sem=basis?.semantic,qs=basis?.questions;
- return Boolean(sem && qs && sem.assessed>=Math.max(5,Math.ceil(sem.applicable/2)) && qs.assessed>=Math.max(4,Math.ceil(qs.applicable/2)) && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=3);
+ return Boolean(sem && qs && sem.assessed>=Math.max(7,Math.ceil(sem.applicable/2)) && qs.assessed>=Math.max(4,Math.ceil(qs.applicable/2)) && basis.semanticDistinctExcerpts>=3 && basis.questionDistinctExcerpts>=3);
 }
 export function scopedScore({semantic,questions,sourceFields}) {
   if(!Array.isArray(semantic)||semantic.length!==11||!Array.isArray(questions)||questions.length!==10||!Array.isArray(sourceFields)) return null;

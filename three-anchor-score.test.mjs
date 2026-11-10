@@ -14,6 +14,7 @@ assert.equal(validCoverage(result.basis),true,'report validator and scorer agree
 for(const bad of [
  {...result.basis,questionDistinctExcerpts:2},
  {...result.basis,semantic:{assessed:5,applicable:11,unknown:6}},
+ {...result.basis,semantic:{assessed:6,applicable:11,unknown:5}},
  {...result.basis,questions:{assessed:4,applicable:10,unknown:6}},
  {...result.basis,semanticDistinctExcerpts:2}
 ]) assert.equal(validCoverage(bad),false,'coverage needs a majority of applicable checks and independent anchors');
