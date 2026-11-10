@@ -29,7 +29,7 @@ export function hasCompletedAnalysis(analysis) {
     analysis.analysisRulesVersion===3&&analysis.analysisRevision===ANALYSIS_REVISION&&
     validCoverage(analysis.scoreCoverage)&&Array.isArray(analysis.semantic)&&Array.isArray(analysis.questions)&&
     classifiedStatuses(analysis)&&analysis.semantic.length<=3&&analysis.questions.length<=3&&
-    ((analysis.semantic.length>0&&analysis.questions.length>0)||analysis.scorePolicyRevision>=5)&&
+    ((analysis.semantic.length>0&&analysis.questions.length>0)||analysis.scorePolicyRevision>=6)&&
     ![...analysis.semantic,...analysis.questions].some(entry=>frequencyAlreadyAnswered(entry)||scheduleUsedAsDurationEvidence(entry));
 }
 // When a score cannot be supported, a single model's specific, anchored
@@ -55,7 +55,7 @@ export function hasProvisionalReport(data) {
 export const hasUsableReport = data => {
   // Reassess old unscored results once using the updated coverage policy.
   // Keep their source snapshot; successful existing scores remain reusable.
-  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===5;
+  if (hasProvisionalReport(data)) return data.analysis.scorePolicyRevision===6;
   if (!hasCompletedAnalysis(data?.analysis)) return false;
   // Recompute from the source-validated observation instead of trusting a
   // cached or model-provided deduction. Unknown or unverified facts never

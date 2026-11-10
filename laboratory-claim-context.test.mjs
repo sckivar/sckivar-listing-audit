@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {laboratoryClaimContext} from './laboratory-claim-context.mjs';
+const sem=()=>[{id:'capability',status:'evident',evidence:'test'}];
+const source={title:'Face cream for fine lines',bullets:['Our ingredient increased collagen 324% in a third-party lab study using ELISA.'],description:''};
+const found=laboratoryClaimContext(source,sem());assert.ok(found);assert.equal(found.evidence,source.bullets[0]);
+assert.equal(laboratoryClaimContext({...source,description:'A human clinical study measured visible fine lines.'},sem()),null);
+assert.equal(laboratoryClaimContext({...source,description:'Laboratory findings do not predict visible results.'},sem()),null);
+assert.equal(laboratoryClaimContext({...source,bullets:['Helps reduce fine lines.']},sem()),null);
+assert.equal(laboratoryClaimContext({title:'Collagen 324% lab study',bullets:[],description:''},sem()),null);
+assert.equal(laboratoryClaimContext(source,[{id:'capability',status:'partial',issue:'Clarify the laboratory study context.'}]),null);
+console.log('Laboratory-context clarification and negative controls passed.');

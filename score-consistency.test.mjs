@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {gemini,openRouter,cloudflareBinding} from './analysis-providers.mjs';
 import {applyExplicitClaimRules} from './explicit-claim-rules.mjs';
+import {sufficientScoreCoverage} from './scoped-score.mjs';
 import {validCoverage,hasCompletedAnalysis} from './report-compat.mjs';
 const listing={"title":"Handy Pantry Organic Fenugreek Sprouting Seeds Seeds for Planting","bullets":["Certified Organic Fenugreek Sprouting Seeds","High Germination Rate","Perfect for Growing Sprouts, Grinding Into Spices & More","Long Shelf Life - Microbial Tested","Resealable Container - Handy Pantry Brand"],"description":"indoor_outdoor_usage: Outdoor\nbrand: Handy Pantry\nmaterial_feature: Organic\ncolor: N/A1\nspecial_feature: organic\nexpected_blooming_period: Annual\nsunlight_exposure: Full Sun\nunit_count: 1 Count\nitem_highlight: Hydroponics, Growing Sprouts, Grinding For Spices & More - 1 Lb\nupc: 757281160083\npotted vegetables, vegetable garden, herb garden, sliced tomatoes, skillet with chopped vegetables\nmountain valley seed company true leaf market non-GMO non gmo seeds organic\nMountain Valley Seed Co.\nunit count: 1 Count\nmaterial features: Organic","textComplete":false};
 const facts=[listing.bullets[0],listing.bullets[1],listing.bullets[2],listing.bullets[3],listing.bullets[4],'sunlight_exposure: Full Sun','Hydroponics, Growing Sprouts, Grinding For Spices & More - 1 Lb'];
@@ -13,5 +14,5 @@ const complete={title:'Sprouting seeds',bullets:['Long Shelf Life: 2 years when 
 const nochange=structuredClone(raw);assert.equal(applyExplicitClaimRules(complete,nochange),0);assert.equal(JSON.stringify(nochange),JSON.stringify(raw));
 assert.equal(applyExplicitClaimRules({title:'Face cream',bullets:[],description:''},structuredClone(raw)),0);
 const js=await readFile(new URL('./public/listing-readiness-live.js',import.meta.url),'utf8');const line=js.split('\n').find(x=>x.includes('const validCoverage='));await writeFile(new URL('./client-coverage.test-helper.mjs',import.meta.url),line+'; export default validCoverage;');const client=(await import('./client-coverage.test-helper.mjs')).default;
-for(let s=0;s<=11;s++)for(let q=0;q<=10;q++)for(let sa=0;sa<=s;sa++)for(let qa=0;qa<=q;qa++){const c={semantic:{assessed:s,applicable:11,unknown:11-s},questions:{assessed:q,applicable:10,unknown:10-q},semanticDistinctExcerpts:sa,questionDistinctExcerpts:qa};assert.equal(client(c),validCoverage(c));}
+for(let s=0;s<=11;s++)for(let q=0;q<=10;q++)for(let sa=0;sa<=s;sa++)for(let qa=0;qa<=q;qa++){const c={semantic:{assessed:s,applicable:11,unknown:11-s},questions:{assessed:q,applicable:10,unknown:10-q},semanticDistinctExcerpts:sa,questionDistinctExcerpts:qa};assert.equal(client(c),validCoverage(c));assert.equal(sufficientScoreCoverage(c),validCoverage(c));}
 console.log('All client/server coverage combinations agree; quantified claims are not flagged.');
