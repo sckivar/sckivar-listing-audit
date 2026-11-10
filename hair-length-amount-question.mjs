@@ -15,8 +15,14 @@ export function hairLengthAmountQuestion(content, semantic=[], questions=[]){
  const dependence=/\b(?:depending\s+on|based\s+on|var(?:y|ies|ying)\s+(?:by|with|depending\s+on))\s+(?:your\s+)?hair\s+length\b/i;
  for(const field of fields){
   const m=range.exec(field),d=dependence.exec(field);if(!m||!d||Math.abs(m.index-d.index)>160)continue;
-  const start=Math.min(m.index,d.index), end=Math.max(m.index+m[0].length,d.index+d[0].length);
-  const bridge=field.slice(start,end);if(/[.!?;\n]/.test(bridge))continue;
+  let start=Math.min(m.index,d.index), end=Math.max(m.index+m[0].length,d.index+d[0].length);
+  let bridge=field.slice(start,end);if(/[.!?;\n]/.test(bridge))continue;
+  // Keep a quote contiguous and balanced when a matched phrase occurs
+  // inside parentheses, as in the saved Ovation listing.
+  const balance=()=>((bridge.match(/\(/g)||[]).length-(bridge.match(/\)/g)||[]).length);
+  if(balance()>0){const suffix=field.slice(end).match(/^\s*\)/);if(suffix){end+=suffix[0].length;bridge=field.slice(start,end);}}
+  if(balance()<0){const prior=field.slice(0,start).match(/\(\s*$/);if(prior){start-=prior[0].length;bridge=field.slice(start,end);}}
+  if(balance()!==0)continue;
   const prefix=field.slice(Math.max(0,start-45),start);
   if(/\b(?:not|never|do not|don't|avoid)\b[^.!?;\n]{0,30}$/i.test(prefix))continue;
   return {question:'How much should I use for my hair length?',priority:'should',status:'partial',evidence:bridge.trim(),issue:'Your directions give an amount range based on hair length. If it is not explained elsewhere, show shoppers how to choose within that range so they can follow the routine confidently.'};

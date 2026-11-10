@@ -28,7 +28,10 @@ async function analyzeListing(env, store, data) {
   const ai={}; if(env.GEMINI_KEY)ai.gemini=gemini(env.GEMINI_KEY); if(env.OPENROUTER_KEY)ai.openrouter=openRouter(env.OPENROUTER_KEY); if(env.AI)ai.cloudflare=cloudflareBinding(env.AI,45000,cloudflarePreviewModel(env)); else if(env.CF_AI_ACCOUNT && env.CF_AI_KEY)ai.cloudflare=cloudflareAI(env.CF_AI_ACCOUNT,env.CF_AI_KEY);
   const period=new Date().toISOString().slice(0,7);
   const aiCaps={gemini:providerAllowance(env,'gemini',env.GEMINI_MONTHLY_CAP),openrouter:providerAllowance(env,'openrouter',env.OPENROUTER_MONTHLY_CAP),cloudflare:providerAllowance(env,'cloudflare',env.CF_AI_MONTHLY_CAP)};
-  const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]));
+  const result=await firstAvailable(AI_ORDER,ai,data,name=>store.reserve('ai_'+name,period,aiCaps[name]),{
+    improvementMs:8000,
+    isUsable:analysis=>hasUsableReport({...data,analysis:{...analysis,version:3}})
+  });
   return {...result.value,version:3};
 }
 

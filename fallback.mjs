@@ -5,8 +5,9 @@ export class Pending extends Error {
 }
 export class Unavailable extends Error {}
 export class FailedSnapshot extends Unavailable {}
-export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000}={}) {
+export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8000, improvementMs=8000, isUsable=null}={}) {
   let bestPartial=null, bestScored=null, lastAiFailure=null, stopped=false;
+  let improvementDeadline=null;
   const limitFindings=value=>({...value,semantic:(value.semantic||[]).slice(0,3),questions:(value.questions||[]).slice(0,3)});
   // Product sources remain strictly sequential: hedging only applies to AI.
   const invoke = async name => {
@@ -31,22 +32,25 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
     // current attempt is slow or has completed without an adequate report.
     // This avoids spending on both backups when the first one is sufficient.
     const pending=new Map();
-    let next=0, timer;
+    let next=0, hedgeTimer, improvementTimer;
     const startNext=()=>{if(next<order.length){const name=order[next++];pending.set(name,settled(name));}};
-    const schedule=()=>new Promise(resolve=>{timer=setTimeout(()=>resolve({hedge:true}),Math.max(0,hedgeMs));});
+    const clearTimers=()=>{clearTimeout(hedgeTimer);clearTimeout(improvementTimer)};
     startNext();
     try {
       while(pending.size){
+        if(improvementDeadline!==null && Date.now()>=improvementDeadline)break;
         const contenders=[...pending.values()];
-        if(next<order.length)contenders.push(schedule());
+        if(next<order.length && (improvementDeadline===null || Date.now()+Math.max(0,hedgeMs)<improvementDeadline)) contenders.push(new Promise(resolve=>{hedgeTimer=setTimeout(()=>resolve({hedge:true}),Math.max(0,hedgeMs))}));
+        if(improvementDeadline!==null)contenders.push(new Promise(resolve=>{improvementTimer=setTimeout(()=>resolve({improvementEnded:true}),Math.max(0,improvementDeadline-Date.now()))}));
         const outcome=await Promise.race(contenders);
-        clearTimeout(timer);
+        clearTimers();
+        if(outcome.improvementEnded)break;
         if(outcome.hedge){startNext();continue;}
         pending.delete(outcome.name);
         yield outcome;
-        if(!pending.size)startNext();
+        if(!pending.size && (improvementDeadline===null || Date.now()<improvementDeadline))startNext();
       }
-    } finally {stopped=true;clearTimeout(timer)}
+    } finally {stopped=true;clearTimers()}
   }
   for await (const outcome of attempts()) {
     const name=outcome.name;
@@ -83,7 +87,12 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
           questionsAccepted:count(diagnostics?.findings?.questionsAccepted,10),questionsAfterDedup:count(diagnostics?.findings?.questionsAfterDedup,10)
         }));
         const semanticCount=Math.min(3,value.semantic?.length||0), questionCount=Math.min(3,value.questions?.length||0);
-        const validScore=Number.isInteger(value.score)&&value.score>=0&&value.score<=100;
+        let validScore=Number.isInteger(value.score)&&value.score>=0&&value.score<=100;
+        // An optional caller-supplied gate validates the complete result
+        // against the input and current report rules, not merely the score.
+        if(validScore && typeof isUsable==='function') {
+          try { validScore=isUsable(value)===true; } catch { validScore=false; }
+        }
         if(validScore && semanticCount===3 && questionCount===3) return {provider:name,value:limitFindings(value)};
         const quality = 2*(semanticCount+questionCount)+(Number.isInteger(value.score)?1:0);
         // A score applies to this provider's own complete, validated
@@ -99,6 +108,7 @@ export async function firstAvailable(order, adapters, input, reserve, {hedgeMs=8
         if(validScore && (!bestScored || scoredBalance>bestScored.balance ||
           (scoredBalance===bestScored.balance && (scoredTotal>bestScored.total || (scoredTotal===bestScored.total && semanticCount>bestScored.semanticCount))))) {
           bestScored={provider:name,value,balance:scoredBalance,total:scoredTotal,semanticCount};
+          if(typeof isUsable==='function' && improvementDeadline===null) improvementDeadline=Date.now()+Math.max(0,improvementMs);
         }
         if (!bestPartial || quality > bestPartial.quality) bestPartial = {provider:name,value,quality};
       }
