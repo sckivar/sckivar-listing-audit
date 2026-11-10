@@ -63,16 +63,21 @@ export const hasUsableReport = data => {
   // Recompute from the source-validated observation instead of trusting a
   // cached or model-provided deduction. Unknown or unverified facts never
   // lower the score.
+  if (data.analysis.scoreMethod==='preliminary-80-v1') return true;
+  // Validate legacy creative-weighted reports before converting their existing
+  // text score for the two-section display. No provider or AI call is needed.
   const deduction=creativeScoreDeduction(safeCreativeEvidence(data));
-  return deduction===0 ? data.analysis.scoreMethod==='preliminary-80-v1' :
-    data.analysis.scoreMethod==='preliminary-listing-v2' && data.analysis.creativeDeduction===deduction;
+  return deduction>0 && data.analysis.scoreMethod==='preliminary-listing-v2' && data.analysis.creativeDeduction===deduction;
 };
 export const markProvisional = data => hasProvisionalReport(data)?{...data,analysis:{...data.analysis,provisional:true}}:data;
 export function compatibleReport(data, version) {
-  const analysis=data?.analysis;
   if(!hasUsableReport(data)) return {ok:false,status:503,error:'The report could not be verified. Please try again later.'};
-  if(version!=='rules-v6') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
-  return {ok:true,data:markProvisional(data)};
+  if(version!=='rules-v7') return {ok:false,status:409,error:'Please refresh the page to see your report.'};
+  const marked=markProvisional(data);
+  if(marked.analysis.provisional===true) return {ok:true,data:marked};
+  const {creativeDeduction, ...analysis}=marked.analysis;
+  const score=Math.round(analysis.textScore*0.8);
+  return {ok:true,data:{...marked,analysis:{...analysis,score,...(Number.isInteger(analysis.candidateScore)?{candidateScore:score}:{}),scoreMethod:'preliminary-80-v1'}}};
 }
 export function compatibleResponse(data,version,headers) {
   const result=compatibleReport(data,version);

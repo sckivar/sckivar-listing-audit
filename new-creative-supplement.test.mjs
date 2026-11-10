@@ -46,5 +46,5 @@ test('known A+ data does not trigger a supplement and mismatched results are ign
 
 test('public worker supplies the configured finite lifetime cap for new supplements',()=>{
  assert.match(worker,/rainforestSupplementCap=Number\(env\.RAINFOREST_LIFETIME_CAP\)/);
- assert.match(worker,/allowNewCreativeSupplement:true,rainforestSupplementCap/);
+ assert.match(worker,/allowNewCreativeSupplement:false,rainforestSupplementCap/);
 });

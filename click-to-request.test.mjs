@@ -23,7 +23,7 @@ globalThis.fetch=async url=>{
   throw Error('Unexpected provider request');
 };
 try {
-  const headers={'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v6'};
+  const headers={'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v7'};
   const score=await worker.fetch(new Request(`https://audit.example.test/api/listing-readiness?asin=${sample.asin}`,{headers}),env);
   assert.equal(score.status,200);assert.equal((await score.json()).data.historicalSnapshot,true);
   assert.equal(tasks,0);assert.equal(additions,0,'viewing a report never alerts Apollo');

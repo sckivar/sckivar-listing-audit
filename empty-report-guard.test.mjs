@@ -15,13 +15,13 @@ const valid = {
   questions: [{question: 'How is the product applied?', issue: 'Clarify the application steps.'}],
 };
 assert.equal(hasCompletedAnalysis(valid), true);
-assert.equal(compatibleResponse({analysis: valid}, 'rules-v6', {}).status, 200);
+assert.equal(compatibleResponse({analysis: valid}, 'rules-v7', {}).status, 200);
 for (const changes of [
   {semantic: []}, {questions: []}, {semantic: [], questions: []},
   {semantic: null}, {questions: null},
 ]) {
   const analysis = {...valid, ...changes};
   assert.equal(hasCompletedAnalysis(analysis), false, 'a missing section is not a completed assessment');
-  assert.equal(compatibleResponse({analysis}, 'rules-v6', {}).status, 503, 'an incomplete report is not delivered as success');
+  assert.equal(compatibleResponse({analysis}, 'rules-v7', {}).status, 503, 'an incomplete report is not delivered as success');
 }
 console.log('Empty semantic or buyer-question sections fail closed without inventing findings.');

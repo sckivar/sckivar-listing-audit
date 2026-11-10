@@ -15,7 +15,7 @@ await store.saveCache(asin,{asin,title:'Example product',bullets:['Useful produc
 let aiCalls=0;
 const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'0',AI:{run:async()=>{aiCalls++;throw Error('must not run')}}};
 const invite=await createLeadInvite(email,secret,now+60000);
-const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v5'}});
+const request=new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v7'}});
 const response=await worker.fetch(request,env);
 assert.equal(response.status,503,'A stale report must not be served when reanalysis allowance is unavailable.');
 assert.equal(aiCalls,0);

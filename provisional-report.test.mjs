@@ -21,7 +21,7 @@ const output=answer();output.questions[0]={question:'How long can each strip be 
 test('validated, listing-specific unscored findings produce a provisional report',async()=>{
  const analysis=await run(output);assert.equal(analysis.score,null);assert.equal(analysis.questions.length,1);
  const data={...listing,analysis};assert.equal(hasProvisionalReport(data),true);
- const result=compatibleReport(data,'rules-v6');assert.equal(result.ok,true);assert.equal(result.data.analysis.provisional,true);assert.equal(result.data.analysis.score,null);
+ const result=compatibleReport(data,'rules-v7');assert.equal(result.ok,true);assert.equal(result.data.analysis.provisional,true);assert.equal(result.data.analysis.score,null);
  assert.equal(analysis.analysisRevision,ANALYSIS_REVISION);
 });
 
@@ -60,7 +60,7 @@ test('customer worker returns and reuses a validated provisional report without 
  await new AuditStore(db).saveCache(asin,listing,now+60000);
  const secret='s'.repeat(40),email='person@example.com',invite=await createLeadInvite(email,secret,now+60000);let aiCalls=0;
  const env={LIVE_AUDIT_ENABLED:'true',AUDIT_DB:db,AUDIT_IP_SECRET:'x'.repeat(40),INVITE_SECRET:secret,CF_AI_MONTHLY_CAP:'1',AI:{run:async()=>{aiCalls++;return {response:JSON.stringify(output)}}}};
- const req=()=>new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v6'}});
+ const req=()=>new Request(`https://audit.example.test/api/listing-readiness?asin=${asin}`,{headers:{'CF-Connecting-IP':'192.0.2.1','x-audit-email':email,'x-audit-invite':invite,'x-audit-report-version':'rules-v7'}});
  const original=globalThis.fetch;globalThis.fetch=async()=>{throw Error('No external network calls allowed')};
  try {
    const first=await worker.fetch(req(),env);assert.equal(first.status,200);const body=await first.json();assert.equal(body.data.analysis.provisional,true);assert.equal(body.data.analysis.score,null);

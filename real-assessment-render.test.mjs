@@ -45,22 +45,13 @@ async function render(input,{expectInvalid=false}={}){
   return flatten(elements.report.rendered).join(' ');
 }
 let text=await render(listing);
-for(const expected of ['Your Listing Readiness Score','COSMO-Inspired Semantic Mapping','Alexa and AI Shopping Question Coverage','Creative Opportunities','How should the cream be applied before an activity?','Brand Story Missing','Image Opportunity'])assert.ok(text.includes(expected),`missing expected report section or finding: ${expected}`);
-assert.doesNotMatch(text,/Missing Images|A\+ Content Missing|Premium A\+ Opportunity|Listing Video Missing/,'incomplete image or video data and observed A+ cannot prove absence');
+for(const expected of ['Your Listing Readiness Score','COSMO-Inspired Semantic Mapping','Alexa and AI Shopping Question Coverage','How should the cream be applied before an activity?'])assert.ok(text.includes(expected),`missing report content: ${expected}`);
+assert.doesNotMatch(text,/Creative Opportunities|Missing Images|Brand Story Missing|A\+ Content Missing|Listing Video Missing/);
 assert.ok(text.indexOf('Your Listing Readiness Score')<text.indexOf('COSMO-Inspired Semantic Mapping'));
 assert.ok(text.indexOf('COSMO-Inspired Semantic Mapping')<text.indexOf('Alexa and AI Shopping Question Coverage'));
-assert.ok(text.indexOf('Alexa and AI Shopping Question Coverage')<text.indexOf('Creative Opportunities'));
-text=await render({...listing,imageCount:4,imageCountComplete:true,aPlus:false,brandStory:true,videoCount:0,videoCountScope:'product_gallery'});
-assert.match(text,/Missing Images/);assert.match(text,/3 more images missing/);assert.match(text,/A\+ Content Missing/);assert.match(text,/Listing Video Missing/);assert.doesNotMatch(text,/Brand Story Missing/);
-text=await render({...listing,imageCount:7,imageCountComplete:true,aPlus:true,aPlusType:'basic',brandStory:true,videoCount:1,videoCountScope:'product_gallery'});
-assert.match(text,/Premium A\+ Opportunity/);assert.doesNotMatch(text,/Missing Images|Brand Story Missing|Listing Video Missing|A\+ Content Missing/);
-text=await render({...listing,imageCount:7,imageCountComplete:true,aPlus:true,aPlusType:'premium',brandStory:true,videoCount:1,videoCountScope:'product_gallery'});
-assert.doesNotMatch(text,/Premium A\+ Opportunity|Premium A\+ Improvement|A\+ Content Missing|Listing Video Missing/,'premium presence is not an assessment of its quality');
-const revised={...listing,imageCount:4,imageCountComplete:true,aPlus:false,brandStory:true,videoCount:0,videoCountScope:'product_gallery',analysis:{...listing.analysis,analysisRevision:34,score:59,creativeDeduction:9,scoreMethod:'preliminary-listing-v2'}};
-text=await render(revised);
-assert.match(text,/59/);assert.match(text,/3 more images missing/);assert.match(text,/A\+ Content Missing/);assert.match(text,/Listing Video Missing/);
-await render({...revised,analysis:{...revised.analysis,creativeDeduction:8}},{expectInvalid:true});
-await render({...revised,imageCountComplete:false},{expectInvalid:true});
+text=await render({...listing,imageCount:4,imageCountComplete:true,aPlus:false,brandStory:false,videoCount:0,videoCountScope:'product_gallery'});
+assert.doesNotMatch(text,/Creative Opportunities|Missing Images|Brand Story Missing|A\+ Content Missing|Listing Video Missing/,'confirmed creative gaps do not leak into the two-section report');
+await render({...listing,analysis:{...listing.analysis,score:59,creativeDeduction:9,scoreMethod:'preliminary-listing-v2'}},{expectInvalid:true});
 // Product headings retain the brand and concise product name without pulling
 // in the advertising suffix; hyphenated words and measurements stay intact.
 text=await render({...listing,brand:'Ovation Hair',title:'Ovation Hair Cell Therapy Hair Growth & Scalp Treatment for Men & Women - For All Hair Types, Helps Reduce Breakage & Split Ends - with Biotin'});
